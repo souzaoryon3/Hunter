@@ -11,6 +11,26 @@ from scraping.public_sources import STORES, fetch_public_html, listing_url
 CATEGORIES = ('mouse', 'teclado', 'monitor', 'fone', 'headset', 'webcam',
               'microfone', 'caixa-de-som', 'mousepad', 'controle')
 BROWSER_STORES = frozenset(('Fast Shop', 'Amazon Brasil', 'Magalu', 'GK InfoStore'))
+# KaBuM ignora page_number no HTML publico (sempre 10 ofertas): variacoes de busca
+# ampliam a amostra; matches_category continua filtrando cada oferta.
+KABUM_VARIANTS = {
+    'mouse': ('mouse-gamer', 'mouse-sem-fio', 'mouse-logitech', 'mouse-redragon'),
+    'teclado': ('teclado-mecanico', 'teclado-gamer', 'teclado-sem-fio', 'teclado-logitech'),
+    'monitor': ('monitor-gamer', 'monitor-24', 'monitor-27', 'monitor-lg'),
+    'fone': ('fone-bluetooth', 'fone-de-ouvido', 'fone-jbl'),
+    'headset': ('headset-gamer', 'headset-sem-fio', 'headset-hyperx'),
+    'webcam': ('webcam-full-hd', 'webcam-logitech'),
+    'microfone': ('microfone-condensador', 'microfone-usb'),
+    'caixa-de-som': ('caixa-de-som-bluetooth', 'caixa-de-som-jbl'),
+    'mousepad': ('mousepad-gamer', 'mousepad-grande'),
+    'controle': ('controle-ps5', 'controle-xbox', 'controle-sem-fio'),
+}
+
+
+def extra_urls(store, category):
+    if store != 'KaBuM!':
+        return []
+    return ['https://www.kabum.com.br/busca/' + term for term in KABUM_VARIANTS.get(category, ())]
 
 
 def category_url(store, category):
@@ -74,8 +94,8 @@ def next_page(store, html, url):
 
 
 def collect_peripherals(store, target=50, max_pages=5, request_delay=3, progress=None, browser=None):
-    if store not in STORES or not 1 <= target <= 50 or not 1 <= max_pages <= 10:
-        raise ValueError('Loja valida, 1..50 produtos e 1..10 paginas por categoria obrigatorios')
+    if store not in STORES or not 1 <= target <= 200 or not 1 <= max_pages <= 10:
+        raise ValueError('Loja valida, 1..200 produtos e 1..10 paginas por categoria obrigatorios')
     use_browser = store in BROWSER_STORES if browser is None else browser
     session = None
     try:
@@ -91,7 +111,8 @@ def collect_peripherals(store, target=50, max_pages=5, request_delay=3, progress
 def _collect_peripherals(store, target, max_pages, request_delay, progress, use_browser, session):
     unique, requests, counts, reserve = {}, [], Counter(), {}
     cache = {}
-    states = {c: {'url': category_url(store, c), 'seen': set()} for c in CATEGORIES}
+    states = {c: {'url': category_url(store, c), 'seen': set(), 'queue': extra_urls(store, c)}
+              for c in CATEGORIES}
     quota, remainder = divmod(target, len(CATEGORIES))
     quotas = {c: quota + (i < remainder) for i, c in enumerate(CATEGORIES)}
     stopped = None
@@ -151,7 +172,7 @@ def _collect_peripherals(store, target, max_pages, request_delay, progress, use_
                         reserve.setdefault(link, product)
             except ValueError:
                 row['status'] = 'markup_ou_pagina_recusada'
-            state['url'] = next_page(store, html, final)
+            state['url'] = next_page(store, html, final) or (state['queue'].pop(0) if state['queue'] else None)
         if stopped or len(unique) >= target:
             break
     while reserve and len(unique) < target:

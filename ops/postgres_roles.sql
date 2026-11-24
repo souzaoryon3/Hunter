@@ -30,6 +30,8 @@ GRANT SELECT,INSERT ON hunter_analytics_results TO hunter_runtime;
 -- Apos aplicar 009; nenhuma permissao sobre textos privados e necessaria.
 GRANT SELECT,INSERT,UPDATE ON hunter_nlp_events TO hunter_runtime;
 GRANT SELECT,INSERT ON hunter_text_results TO hunter_runtime;
+-- Apos aplicar 010; somente metadados do assistente (sem texto das perguntas).
+GRANT SELECT,INSERT ON hunter_agent_questions TO hunter_runtime;
 -- Gatilhos de usuarios atuais sao SECURITY INVOKER e gravam nesta auditoria.
 GRANT INSERT ON auditoria_usuarios TO hunter_runtime;
 DO $$ DECLARE item record; sequence_name text; BEGIN

@@ -7,4 +7,4 @@ export type RootStackParams = {
   Profile: undefined;
   Connection: undefined;
 };
-export type TabParams = { Offers: undefined; Alerts: undefined; Notifications: undefined; Account: undefined };
+export type TabParams = { Offers: undefined; Assistant: undefined; Alerts: undefined; Notifications: undefined; Account: undefined };

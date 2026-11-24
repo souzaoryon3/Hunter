@@ -18,7 +18,7 @@
         return data && data.exp * 1000 > Date.now() ? value : null;
     }
 
-    async function request(path, {method = 'GET', body, auth = false, signal} = {}) {
+    async function request(path, {method = 'GET', body, auth = false, signal, timeout: limit = 20000} = {}) {
         const headers = {};
         if (auth) {
             const value = token();
@@ -30,7 +30,7 @@
         const abort = () => controller.abort();
         if (signal?.aborted) controller.abort();
         signal?.addEventListener('abort', abort, {once: true});
-        const timeout = setTimeout(abort, 20000);
+        const timeout = setTimeout(abort, limit);
         try {
             const response = await fetch(apiBase + path, {
                 method, headers, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body), signal: controller.signal,

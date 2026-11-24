@@ -9,6 +9,7 @@ from backend.routes import accounts, alerts, feedback, notifications, products
 from config.settings import cors_origins
 from data_mining.api import create_router
 from nlp.api import create_router as create_nlp_router
+from agent.api import router as agent_router
 from backend.services.accounts import AccountError
 from cloud.telemetry import instrument_fastapi
 from fastapi.responses import JSONResponse
@@ -36,6 +37,7 @@ def create_app():
         products.router,
         create_router(get_db),
         create_nlp_router(get_db),
+        agent_router,
     ):
         application.include_router(router)
 

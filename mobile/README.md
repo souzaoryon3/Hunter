@@ -16,6 +16,10 @@ Branch inicial: `feat/app-mobile-react-native`, criada a partir de
   menor oferta atual devolvida pelo backend.
 - Notificações da conta com paginação e marcação de leitura; edição do perfil e
   rotação do JWT devolvido pela API.
+- Aba **Assistente**: perguntas sobre o histórico de preços (DeepSeek no
+  backend, rotas `/agente/*`), com sugestões, perguntas de seguimento e links
+  HTTPS seguros. Exige login; a conversa fica só na memória e é descartada ao
+  trocar de conta ou servidor. Requer `DEEPSEEK_API_KEY` e a migração 010 na API.
 - Configuração de conexão dentro de **Conta → Conexão**. A troca de servidor
   encerra a sessão anterior, sem reutilizar seu token no novo endereço.
 

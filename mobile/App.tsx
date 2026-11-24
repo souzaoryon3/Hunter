@@ -12,12 +12,13 @@ import { AlertsScreen, AlertFormScreen } from './src/screens/AlertScreens';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { AccountScreen, AuthScreen, ConnectionScreen, ProfileScreen } from './src/screens/AccountScreens';
 import { ProductScreen } from './src/screens/ProductScreen';
+import { AssistantScreen } from './src/screens/AssistantScreen';
 import { Icon, type IconName } from './src/ui/components';
 import { colors } from './src/ui/theme';
 
 const Stack = createNativeStackNavigator<RootStackParams>();
 const Tabs = createBottomTabNavigator<TabParams>();
-const icons: Record<keyof TabParams, IconName> = { Offers: 'view-grid-outline', Alerts: 'radar', Notifications: 'bell-outline', Account: 'account-outline' };
+const icons: Record<keyof TabParams, IconName> = { Offers: 'view-grid-outline', Assistant: 'chat-processing-outline', Alerts: 'radar', Notifications: 'bell-outline', Account: 'account-outline' };
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.paper, card: colors.white, primary: colors.green, text: colors.ink, border: colors.line, notification: colors.green } };
 
 function MainTabs() {
@@ -29,6 +30,7 @@ function MainTabs() {
     tabBarIcon: ({ focused, color }) => <View style={{ paddingVertical: 4, paddingHorizontal: 15, borderRadius: 20, backgroundColor: focused ? colors.lime : 'transparent' }}><Icon name={icons[route.name]} color={color} size={23} /></View>,
   })}>
     <Tabs.Screen name="Offers" component={CatalogScreen} options={{ title: 'Ofertas' }} />
+    <Tabs.Screen name="Assistant" component={AssistantScreen} options={{ title: 'Assistente' }} />
     <Tabs.Screen name="Alerts" component={AlertsScreen} options={{ title: 'Alertas' }} />
     <Tabs.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notificações' }} />
     <Tabs.Screen name="Account" component={AccountScreen} options={{ title: 'Conta' }} />

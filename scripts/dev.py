@@ -69,6 +69,10 @@ def main():
         # Integracao Azure opcional: segredos em arquivo ignorado, worker no perfil azure.
         command[6:6] = ["--env-file", str(azure_file)]
         env["COMPOSE_PROFILES"] = "azure"
+    agent_file = ROOT / ".env.agent.local"
+    if agent_file.is_file():
+        # Assistente opcional: DEEPSEEK_API_KEY somente em arquivo ignorado pelo Git.
+        command[6:6] = ["--env-file", str(agent_file)]
     actions = {"up": ["up", "-d", "--build", "--wait"], "stop": ["stop"],
                "status": ["ps"], "check": ["config", "--quiet"]}
     subprocess.run(command + actions[args.action], cwd=ROOT, env=env, check=True)

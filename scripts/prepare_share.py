@@ -8,7 +8,7 @@ import zipfile
 
 from audit_sharing import ROOT, candidates, git
 
-DIRECTORIES = {"backend", "catalog_expansion", "config", "data_mining", "docs", "frontend", "mobile",
+DIRECTORIES = {"agent", "backend", "catalog_expansion", "config", "data_mining", "docs", "frontend", "mobile",
                "messaging", "migrations", "ops", "scraping", "scripts", "tests", ".github"}
 FILES = {".dockerignore", ".env.example", ".gitattributes", ".gitignore", "AGENTS.md", "LICENSE",
          "README.md", "CONTRIBUTING.md", "Dockerfile", "Dockerfile.test", "pyproject.toml",

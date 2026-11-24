@@ -13,6 +13,12 @@ stopwords e classificacao por regras via RabbitMQ. Resultados em `/nlp/analises`
 sugestoes na busca e integracao em `/analytics/categorias`. Veja
 [implementacao, limites e provas](docs/PLN_AUTOCOMPLETE.md).
 
+Assistente de precos: agente DeepSeek V4 (`deepseek-v4-pro`) que responde perguntas
+do usuario logado sobre o historico de precos, usando ferramentas somente leitura no
+PostgreSQL. Disponivel na web (`assistente.html`) e na aba Assistente do app. Opcional:
+exige `DEEPSEEK_API_KEY` em `.env.agent.local` e a migracao 010. Veja
+[arquitetura, configuracao, contrato e testes](docs/ASSISTENTE.md).
+
 Qualidade e TDD: [ciclo real RED/GREEN/REFACTOR e evidencias de CI](docs/TDD_QUALIDADE.md).
 O Actions preserva logs, cobertura XML/JSON, demos e capturas em artefatos por
 30 dias. Os registros TDD do caso mouse/mousepad ficam versionados no repositorio.

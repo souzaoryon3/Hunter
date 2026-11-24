@@ -8,8 +8,11 @@ from urllib.parse import urlsplit
 
 ROUTES = re.compile(
     r"^/(?:health/(?:ready|live)|lojas|buscar-produtos|produtos/\d+/historico|"
-    r"cadastrar|login|usuario|alerta-preco|alertas|alerta/\d+|notificacoes(?:/\d+/lida)?)$"
+    r"cadastrar|login|usuario|alerta-preco|alertas|alerta/\d+|notificacoes(?:/\d+/lida)?|"
+    r"agente/(?:perguntar|sugestoes))$"
 )
+# O assistente consulta o LLM e pode levar mais que as rotas comuns.
+SLOW_ROUTES = re.compile(r"^/agente/perguntar$")
 LIMIT = 1024 * 1024
 
 
@@ -41,7 +44,8 @@ def make_handler(host, port):
                 return
             body = self.rfile.read(length) if length else None
             headers = {key: self.headers[key] for key in ("Content-Type", "Accept", "Authorization") if key in self.headers}
-            connection = HTTPConnection(host, port, timeout=20)
+            timeout = 150 if SLOW_ROUTES.fullmatch(parsed.path) else 20
+            connection = HTTPConnection(host, port, timeout=timeout)
             try:
                 connection.request(self.command, self.path, body=body, headers=headers)
                 response = connection.getresponse()

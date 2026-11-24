@@ -3,12 +3,18 @@
     'use strict';
     const $ = id => document.getElementById(id);
     const page = document.body.dataset.page;
-    const safePages = ['index.html', 'buscar.html', 'alertas.html', 'feedback.html', 'configurar.html', 'dashboard.html'];
+    const safePages = ['index.html', 'buscar.html', 'alertas.html', 'feedback.html', 'configurar.html', 'dashboard.html', 'assistente.html'];
     if (!$('navLinks').querySelector('a[href="dashboard.html"]')) {
         const analyticsLink = document.createElement('a');
         analyticsLink.href = 'dashboard.html'; analyticsLink.textContent = 'Análises';
         if (page === 'analytics') analyticsLink.setAttribute('aria-current', 'page');
         $('navLinks').insertBefore(analyticsLink, $('loginNav'));
+    }
+    if (!$('navLinks').querySelector('a[href="assistente.html"]')) {
+        const assistantLink = document.createElement('a');
+        assistantLink.href = 'assistente.html'; assistantLink.textContent = 'Assistente';
+        if (page === 'assistant') assistantLink.setAttribute('aria-current', 'page');
+        $('navLinks').insertBefore(assistantLink, $('loginNav'));
     }
     const {tokenData, token, request} = window.HunterAPI;
     window.HunterAPI.onExpired = expireSession;
@@ -208,7 +214,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         const init = window.HunterPages[page];
         if (!init) return;
-        if (['alerts', 'feedback', 'profile'].includes(page)) protectedPage(init);
+        if (['alerts', 'feedback', 'profile', 'assistant'].includes(page)) protectedPage(init);
         else init();
     });
 })();

@@ -10,13 +10,14 @@ from config.settings import database_url
 
 
 async def migrate(version='002'):
-    if version not in ('002', '003', '004', '005', '006', '007', '008', '009'):
+    if version not in ('002', '003', '004', '005', '006', '007', '008', '009', '010'):
         raise ValueError('Versao desconhecida')
     dsn = database_url(migration=True)
     filename = {'002': '002_alertas_assincronos.sql', '003': '003_catalogo_historico.sql',
                 '004': '004_catalogo_candidatos.sql', '005': '005_rotacao_multiloja.sql',
                 '006': '006_lojas_tecnologia.sql', '007': '007_mineracao_streaming.sql',
-                '008': '008_streaming_fontes_scrapling.sql', '009': '009_pln_catalogo.sql'}[version]
+                '008': '008_streaming_fontes_scrapling.sql', '009': '009_pln_catalogo.sql',
+                '010': '010_agente_perguntas.sql'}[version]
     sql = (Path(__file__).resolve().parents[1] / 'migrations' / filename).read_text(encoding='utf-8')
     checksum = hashlib.sha256(sql.encode()).hexdigest()
     conn = await asyncpg.connect(dsn)
@@ -30,6 +31,9 @@ async def migrate(version='002'):
             await conn.execute('''CREATE TABLE IF NOT EXISTS hunter_schema_migrations (
                 version TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())''')
             old = await conn.fetchval('SELECT checksum FROM hunter_schema_migrations WHERE version=$1', version)
+            if version == '010' and not await conn.fetchval(
+                    "SELECT EXISTS(SELECT 1 FROM hunter_schema_migrations WHERE version='009')"):
+                raise ValueError('A migracao 010 exige a 009 aplicada.')
             if version == '009' and not await conn.fetchval(
                     "SELECT EXISTS(SELECT 1 FROM hunter_schema_migrations WHERE version='008')"):
                 raise ValueError('A migracao 009 exige a 008 aplicada.')
@@ -62,7 +66,7 @@ async def migrate(version='002'):
 if __name__ == '__main__':
     try:
         parser = argparse.ArgumentParser(description=__doc__)
-        parser.add_argument('--version', choices=('002', '003', '004', '005', '006', '007', '008', '009'), default='002')
+        parser.add_argument('--version', choices=('002', '003', '004', '005', '006', '007', '008', '009', '010'), default='002')
         asyncio.run(migrate(parser.parse_args().version))
     except Exception as exc:
         print('Migração não concluída: ' + type(exc).__name__ + '. Confira a configuração e o esquema base.')

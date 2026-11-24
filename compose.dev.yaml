@@ -14,6 +14,12 @@ x-runtime: &runtime
     HUNTER_SCAN_SECONDS: '2'
     # Opcional (.env.azure.local): vazio mantem a telemetria desligada.
     APPLICATIONINSIGHTS_CONNECTION_STRING: ${AZURE_APPINSIGHTS_CONNECTION_STRING:-}
+    # Opcional (.env.agent.local): vazio deixa o assistente desligado (503).
+    DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-v4-pro}
+    DEEPSEEK_THINKING: ${DEEPSEEK_THINKING:-0}
+    # Opcional: 1 inclui o historico simulado (fonte simulacao-apresentacao) na analise. Padrao 0.
+    HUNTER_DEMO_HISTORY: ${HUNTER_DEMO_HISTORY:-0}
   depends_on:
     bootstrap:
       condition: service_completed_successfully

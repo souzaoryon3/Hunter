@@ -11,6 +11,9 @@ x-runtime: &runtime
     JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Configure segredo externo}
     RABBITMQ_URL: ${RABBITMQ_URL:?Configure broker acessivel pelo container}
     CORS_ORIGINS: ${CORS_ORIGINS:?Configure origem publica explicita}
+    # Assistente opcional; chave vinda do cofre/ambiente, nunca de arquivo versionado.
+    DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-v4-pro}
 services:
   api:
     <<: *runtime
