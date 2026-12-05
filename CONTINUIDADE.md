@@ -312,3 +312,26 @@ Nao publicar o historico do repositorio original. Nenhum commit/push foi criado 
 - Graficos (matplotlib fora do repo): local-reports/apresentacao/graficos/*.png (produtos por loja, observacoes por dia real x simulado, historico de 3 produtos com queda, maiores quedas, comparacao por loja, tempo/ferramentas do agente). Graficos com dados simulados trazem nota de rodape.
 - Validacao: 258 testes Python OK (81 ignorados por integracao); Ruff e check_quality aprovados; graphify update executado. Sem commit ou push.
 - Pendente: remover o historico simulado e desligar HUNTER_DEMO_HISTORY depois da apresentacao; contas de teste (ids 1 e 2) continuam no hunter_dev.
+
+## 2026-11-24 - Commit e publicacao na VM de demonstracao
+
+- Commit local 3dc2222 em feat/azure-entrega (assistente, coleta ampliada, HUNTER_DEMO_HISTORY, testes e docs). graphify-out/ fora do commit (artefato local gerado pelo graphify update). Sem push.
+- VM provap2 ligada (az vm start). Pacote git archive do HEAD (sem mobile/) e dados (6 relatorios de 24/11 + simular_historico.py) enviados ao container privado "deploy" com SAS de leitura de 2 h; os dois blobs foram apagados apos o uso. Resta no container um hunter-src.tar.gz de deploy anterior (nao mexido).
+- VM: backup /opt/hunter-backups/pre-demo-20261124.dump; codigo extraido em /opt/hunter (arquivos so da VM preservados); HUNTER_DEMO_HISTORY=1 acrescentado ao .env.demo; run.sh reconstruiu e subiu a stack (todos saudaveis). Importacao aditiva igual a local (307 produtos novos, 752 observacoes) e 8238 observacoes simuladas: 1016 produtos. Dados em /opt/hunter-dados.
+- Teste publico (https://hunter-demo-26143.eastus.cloudapp.azure.com): /health/ready, /index.html e /assistente.html 200; conta demo.apresentacao@example.com criada na VM (senha so no scratchpad da sessao) com 3 alertas; 8 perguntas ao agente, todas HTTP 200 em 3,7-10,1 s; previsao de Black Friday recusada. Respostas em local-reports/apresentacao/respostas_agente_azure.json.
+- Atencao: o site e publico e mostra o historico simulado como se fosse coletado (o agente chega a chamar as quedas de "reais"). A VM fica ligada (custo); desligar com az vm deallocate -g PROVAP2 -n provap2. Depois da apresentacao: remover a fonte simulacao-apresentacao e tirar HUNTER_DEMO_HISTORY=1 do .env.demo e do .env.agent.local.
+- A pedido do usuario, senha da conta teste.hunter@example.com (id 3) na VM redefinida: hash bcrypt gerado localmente e aplicado com UPDATE em uma linha de usuarios (somente o hash foi enviado a VM). Login conferido no site publico (200, alerta HyperX Cloud III preservado). Senha entregue no chat, nao registrada em arquivos versionados.
+
+### Azure desligada (24/11/2026)
+- Containers do projeto `hunter-demo` parados com `docker compose stop` (dados preservados no volume do PostgreSQL).
+- VM `provap2` desalocada (`az vm deallocate`): sem custo de computação. Disco, IP estático (20.39.63.113) e DNS `hunter-demo-26143` mantidos.
+- Alertas `hunter-api-falhas`, `hunter-api-lenta` e `hunter-storage-disponibilidade` desativados (reversível).
+- Para religar: `az vm start -g PROVAP2 -n provap2`, depois `bash /opt/hunter/run.sh` na VM e reativar os alertas com `az monitor metrics alert update ... --enabled true`.
+
+## 2026-12-05 - Segunda rodada de historico simulado (ate 04/12)
+
+- Docker Desktop iniciado; containers existentes da stack scrapling religados com docker start (volumes preservados); azure-export mantido parado. Backup previo: local-reports/backup-hunter_dev-pre-simulacao-dez-20261205.dump (pg_restore --list conferido, 25 tabelas com dados).
+- A pedido do usuario, nova rodada SIMULADA: local-reports/apresentacao/simular_historico_dez.py (ignorado pelo Git) inseriu 11480 observacoes com a mesma fonte_coleta='simulacao-apresentacao' (a remocao descrita em simular_historico.py apaga as duas rodadas). Um ponto por dia por produto, do dia seguinte a ultima observacao (nunca antes de 20/11) ate 04/12/2026: 752 produtos de 25/11 a 04/12 e 264 (sem coleta real em 24/11) de 20/11 a 04/12. Base no ultimo preco conhecido; cenarios black friday (desconto 27-30/11 e volta parcial) 302, estavel 291, volatil 147, queda 144, alta 132; semente fixa 20261205. Protecao contra execucao repetida (aborta se ja houver simulacao depois de 21/11).
+- Conferencia: 1016 produtos com observacao em 04/12; 0 pontos simulados novos anteriores a uma observacao real; total 1689 reais + 19718 simuladas. /health/ready 200 e /produtos/{id}/historico devolve os novos pontos.
+- Somente o banco local hunter_dev foi alterado. A VM de demonstracao (provap2) continua desalocada e NAO recebeu esta rodada.
+- Pendente (mantido): remover o historico simulado e desligar HUNTER_DEMO_HISTORY depois da apresentacao.
