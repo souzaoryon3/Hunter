@@ -64,6 +64,10 @@ def candidates(store, html, final, link):
         yield lambda: amazon_product(page, final, link)
 
 
+# Marcacao inesperada numa pagina nao pode descartar as ofertas ja atualizadas da loja.
+PARSE_ERRORS = (ValueError, KeyError, TypeError, AttributeError, IndexError)
+
+
 def refresh_store(store, links, delay, progress):
     use_browser = store in BROWSER_STORES
     session = transport.BrowserSession(
@@ -81,11 +85,11 @@ def refresh_store(store, links, delay, progress):
                         for item in extract():
                             try:
                                 item = normalize(item)
-                            except ValueError:
+                            except PARSE_ERRORS:
                                 continue
                             if product_identity(store, item['link']) == target:
                                 found.append(item)
-                    except ValueError:
+                    except PARSE_ERRORS:
                         continue
                     if found:
                         break

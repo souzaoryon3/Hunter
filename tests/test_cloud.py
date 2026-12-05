@@ -11,7 +11,7 @@ from unittest import mock
 
 from cloud import messages, telemetry
 from cloud.config import storage_settings
-from cloud.export_worker import Metrics, build_export, handle
+from cloud.export_worker import Metrics, build_export, export_sql, handle
 
 CONN = ("DefaultEndpointsProtocol=https;AccountName=conta;AccountKey=Y2hhdmU=;"
         "EndpointSuffix=core.windows.net")
@@ -115,6 +115,25 @@ class HandleTests(unittest.TestCase):
             raise ConnectionError("indisponivel")
         self.assertEqual(self.run_handle(item, export), "retry")
         self.assertEqual((self.queue.deleted, self.poison.sent), ([], []))
+
+    def test_stale_receipt_on_delete_does_not_stop_worker(self):
+        item = SimpleNamespace(content=messages.encode(messages.build("exportar_catalogo")),
+                               dequeue_count=1)
+
+        def stale(_item):
+            raise RuntimeError("pop receipt mismatch")
+        self.queue.delete_message = stale
+
+        async def export(message):
+            return {"blob": "b", "bytes": 1, "produtos": 1}
+        with self.assertLogs("hunter.azure.export", "WARNING"):
+            self.assertEqual(self.run_handle(item, export), "ok")
+
+    def test_simulated_history_only_exported_in_demo_mode(self):
+        with mock.patch.dict(os.environ, {"HUNTER_DEMO_HISTORY": "0"}):
+            self.assertIn("o.fonte_coleta <> 'simulacao-apresentacao'", export_sql())
+        with mock.patch.dict(os.environ, {"HUNTER_DEMO_HISTORY": "1"}):
+            self.assertNotIn("simulacao-apresentacao", export_sql())
 
     def test_invalid_and_exhausted_messages_go_to_poison(self):
         async def export(message):

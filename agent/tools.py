@@ -4,6 +4,7 @@ O usuario vem sempre do JWT (ctx.user_id), nunca dos argumentos do modelo.
 """
 
 import json
+import math
 import unicodedata
 from dataclasses import dataclass
 import re
@@ -109,7 +110,8 @@ def _text(args, name, required=False, max_length=100):
 
 def _int(args, name, default, low, high):
     value = args.get(name, default)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or int(value) != value:
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or int(value) != value):
         raise ToolArgumentError(f"'{name}' deve ser inteiro.")
     return max(low, min(high, int(value)))
 
@@ -118,7 +120,8 @@ def _price(args, name):
     value = args.get(name)
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 1_000_000_000:
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or not 0 < value <= 1_000_000_000):
         raise ToolArgumentError(f"'{name}' deve ser um valor positivo.")
     return float(value)
 
@@ -141,15 +144,30 @@ def _fold(text):
     return unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode().lower()
 
 
+SEARCH_SCAN = 500
+
+
+def _words(termo):
+    return [w for w in _fold(termo).split() if len(w) >= 2] or [_fold(termo)]
+
+
+def _matches(name, words):
+    folded = _fold(name or "")
+    return all(w in folded for w in words)
+
+
 async def _search(ctx, termo, loja, price_max, limit, observed=True):
-    """Varias palavras em qualquer ordem: busca pela mais longa e filtra pelas demais."""
-    words = [w for w in _fold(termo).split() if len(w) >= 2] or [_fold(termo)]
+    """Varias palavras em qualquer ordem e sem diferenciar acentos: busca pela mais longa
+    e filtra pelas demais."""
+    words = _words(termo)
     if len(words) == 1:
-        result = await products_repo.search(ctx.conn, termo, None, price_max, loja, "priceAsc", False, observed, 1, limit)
+        result = await products_repo.search(ctx.conn, words[0], None, price_max, loja, "priceAsc", False,
+                                            observed, 1, limit, accent_insensitive=True)
         return result["total"], result["produtos"]
-    anchor = max(termo.split(), key=len)
-    result = await products_repo.search(ctx.conn, anchor, None, price_max, loja, "priceAsc", False, observed, 1, 100)
-    rows = [r for r in result["produtos"] if all(w in _fold(r["nome"]) for w in words)]
+    anchor = max(words, key=len)
+    result = await products_repo.search(ctx.conn, anchor, None, price_max, loja, "priceAsc", False,
+                                        observed, 1, SEARCH_SCAN, accent_insensitive=True)
+    rows = [r for r in result["produtos"] if _matches(r["nome"], words)]
     return len(rows), rows[:limit]
 
 
@@ -191,7 +209,7 @@ async def estatisticas_produto(ctx, args):
 
 async def comparar_lojas(ctx, args):
     termo = _text(args, "termo", required=True)
-    total, rows = await _search(ctx, termo, None, None, 60, observed=False)
+    total, rows = await _search(ctx, termo, None, None, SEARCH_SCAN, observed=False)
     best = {}
     for row in rows:
         best.setdefault(row["loja"], row)  # ja vem ordenado por preco crescente
@@ -203,7 +221,8 @@ async def comparar_lojas(ctx, args):
 
 async def oportunidades(ctx, args):
     days = _int(args, "dias", 30, 1, 90)
-    termo = (_text(args, "termo") or "").lower()
+    termo = _text(args, "termo")
+    words = _words(termo) if termo else []
     price_max = _price(args, "preco_max")
     limit = _int(args, "limite", 8, 1, 10)
     if not await _history_ready(ctx.conn):
@@ -215,7 +234,7 @@ async def oportunidades(ctx, args):
     stats = await run_in_threadpool(statistics, rows)
     found = [
         p for p in stats["produtos"]
-        if p["queda_detectada"] and termo in p["nome"].lower()
+        if p["queda_detectada"] and _matches(p["nome"], words)
         and (price_max is None or p["preco_atual"] <= price_max)
     ]
     found.sort(key=lambda p: p["queda_recente_percentual"] or 0, reverse=True)
@@ -302,3 +321,6 @@ async def run_tool(name, raw_arguments, ctx):
         return dumps({"erro": "Argumentos em JSON invalido."})
     except ToolArgumentError as exc:
         return dumps({"erro": str(exc)})
+    except (ValueError, OverflowError) as exc:
+        # Ex.: limite de observacoes excedido; vira mensagem para o modelo, nao HTTP 500.
+        return dumps({"erro": str(exc) or "Consulta invalida."})

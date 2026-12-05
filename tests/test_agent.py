@@ -1,7 +1,9 @@
 """Assistente de precos sem rede: DeepSeek, banco e usuario simulados."""
+import asyncio
 import json
 import os
 import unittest
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -10,11 +12,11 @@ import requests
 from test_api import http
 import app as backend
 from agent import tools as agent_tools
-from agent.api import get_agent_client, get_agent_limit
+from agent import api as agent_api
+from agent.api import get_agent_client, get_agent_connector, get_agent_limit
 from agent.config import AgentNotConfigured, AgentSettings
 from agent.llm import DeepSeekClient, LLMError
 from agent.service import MAX_ROUNDS, answer, build_messages
-from backend.database import get_db
 from backend.dependencies import usuario_autenticado
 
 NOW = datetime(2026, 11, 17, 12, tzinfo=timezone.utc)
@@ -41,6 +43,16 @@ class ScriptedClient:
         self.requests.append({"messages": [dict(m) for m in messages], "allow_tools": allow_tools})
         reply = self.replies.pop(0) if self.replies else {"content": "fim"}
         return reply, {"prompt_tokens": 10, "completion_tokens": 5}
+
+
+def connector(conn=None):
+    """Fabrica de conexoes curtas como a da rota, sobre um objeto falso."""
+    conn = conn if conn is not None else AsyncMock()
+
+    @asynccontextmanager
+    async def connect():
+        yield conn
+    return connect
 
 
 def rows(prices, pid=1):
@@ -126,6 +138,30 @@ class ToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("termo", await agent_tools.run_tool("buscar_produtos", "{}", ctx))
         self.assertIn("inteiro", await agent_tools.run_tool("estatisticas_produto", '{"produto_id": "1; DROP"}', ctx))
 
+    async def test_non_finite_numbers_and_tool_value_errors_become_text(self):
+        ctx = self.ctx()
+        for raw in ('{"produto_id": NaN}', '{"produto_id": Infinity}', '{"produto_id": 1, "dias": -Infinity}'):
+            self.assertIn("inteiro", await agent_tools.run_tool("estatisticas_produto", raw, ctx))
+        self.assertIn("positivo", await agent_tools.run_tool("buscar_produtos", '{"termo": "x", "preco_max": NaN}', ctx))
+        with patch.object(agent_tools.products_repo, "history_available", AsyncMock(return_value=True)),              patch.object(agent_tools.products_repo, "product", AsyncMock(return_value={"id": 1, "loja": "L", "link": "x"})),              patch.object(agent_tools, "observations", AsyncMock(side_effect=ValueError("muitas observacoes"))):
+            result = json.loads(await agent_tools.run_tool("estatisticas_produto", '{"produto_id": 1}', ctx))
+        self.assertEqual(result, {"erro": "muitas observacoes"})
+
+    async def test_search_folds_accents_in_sql_and_scans_past_first_page(self):
+        found = {"total": 1, "produtos": [{"nome": "Teclado Mecânico Redragon", "loja": "KaBuM!", "preco": 150}]}
+        with patch.object(agent_tools.products_repo, "search", AsyncMock(return_value=found)) as search:
+            result = json.loads(await agent_tools.run_tool("buscar_produtos", '{"termo": "teclado mecanico"}', self.ctx()))
+        self.assertEqual(result["total_encontrado"], 1)
+        self.assertEqual(search.call_args.args[1], "mecanico")
+        self.assertEqual(search.call_args.args[-1], agent_tools.SEARCH_SCAN)
+        self.assertTrue(search.call_args.kwargs["accent_insensitive"])
+
+    async def test_opportunities_match_words_without_accents(self):
+        data = [dict(r, nome="Teclado Mecânico Redragon") for r in rows([100, 80], 1)] + rows([100, 80], 2)
+        with patch.object(agent_tools.products_repo, "history_available", AsyncMock(return_value=True)),              patch.object(agent_tools, "observations", AsyncMock(return_value=data)):
+            result = json.loads(await agent_tools.run_tool("oportunidades", '{"termo": "mecanico teclado"}', self.ctx()))
+        self.assertEqual([p["produto_id"] for p in result["quedas"]], [1])
+
     async def test_search_limits_and_serializes(self):
         found = {"total": 1, "produtos": [{"produto_id": 3, "nome": "Mouse", "loja": "KaBuM!", "preco": 99.9,
                                            "coletado_em": NOW, "link": "https://example.invalid/m"}]}
@@ -188,7 +224,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
             {"content": "Seu alerta de mouse esta 10% acima do alvo."},
         )
         with patch.object(agent_tools.alerts_repo, "list_owned", AsyncMock(return_value=[])) as owned:
-            result = await answer("e meus alertas?", [], AsyncMock(), 42, client, NOW)
+            result = await answer("e meus alertas?", [], connector(), 42, client, NOW)
         self.assertEqual(result["resposta"], "Seu alerta de mouse esta 10% acima do alvo.")
         self.assertEqual(result["ferramentas"], ["meus_alertas"])
         self.assertEqual(result["uso"], {"prompt_tokens": 20, "completion_tokens": 10})
@@ -201,7 +237,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         loop = {"content": "", "tool_calls": [call("meus_alertas", {})]}
         client = ScriptedClient(*[loop] * (MAX_ROUNDS + 5))
         with patch.object(agent_tools.alerts_repo, "list_owned", AsyncMock(return_value=[])):
-            result = await answer("x?", [], AsyncMock(), 1, client, NOW)
+            result = await answer("x?", [], connector(), 1, client, NOW)
         self.assertEqual(len(client.requests), MAX_ROUNDS + 1)
         self.assertFalse(client.requests[-1]["allow_tools"])
         self.assertTrue(result["resposta"])
@@ -231,11 +267,8 @@ class AgentRouteTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.conn = FakeConn()
         self.client = ScriptedClient({"content": "Resposta de teste."})
-
-        async def db():
-            yield self.conn
         backend.app.dependency_overrides.update({
-            get_db: db,
+            get_agent_connector: lambda: connector(self.conn),
             usuario_autenticado: lambda: {"id": 7},
             get_agent_client: lambda: self.client,
             get_agent_limit: lambda: 2,
@@ -283,6 +316,24 @@ class AgentRouteTests(unittest.IsolatedAsyncioTestCase):
             status, body = await http("POST", "/agente/perguntar", {"pergunta": "qual o melhor mouse?"}, token="x")
         self.assertEqual(status, 503)
         self.assertIn("DEEPSEEK_API_KEY", body["detail"])
+
+    async def test_one_question_at_a_time_per_user(self):
+        agent_api._busy_users.add(7)
+        self.addCleanup(agent_api._busy_users.discard, 7)
+        status, body = await http("POST", "/agente/perguntar", {"pergunta": "qual o melhor mouse?"}, token="x")
+        self.assertEqual(status, 429, body)
+        self.assertEqual((self.client.requests, self.conn.inserts), ([], []))
+
+    async def test_deadline_returns_504_and_logs_error(self):
+        class Slow(ScriptedClient):
+            async def chat(self, *args, **kwargs):
+                await asyncio.sleep(5)
+        backend.app.dependency_overrides[get_agent_client] = lambda: Slow()
+        with patch.object(agent_api, "ANSWER_DEADLINE_SECONDS", 0.05):
+            status, body = await http("POST", "/agente/perguntar", {"pergunta": "qual o melhor mouse?"}, token="x")
+        self.assertEqual(status, 504, body)
+        self.assertEqual(self.conn.inserts[0][1], "erro")
+        self.assertNotIn(7, agent_api._busy_users)
 
     async def test_suggestions(self):
         status, body = await http("GET", "/agente/sugestoes", token="x")

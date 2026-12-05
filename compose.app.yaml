@@ -14,6 +14,11 @@ x-runtime: &runtime
     # Assistente opcional; chave vinda do cofre/ambiente, nunca de arquivo versionado.
     DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
     DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-v4-pro}
+    DEEPSEEK_THINKING: ${DEEPSEEK_THINKING:-0}
+    DEEPSEEK_TIMEOUT: ${DEEPSEEK_TIMEOUT:-60}
+    HUNTER_AGENT_MAX_PER_HOUR: ${HUNTER_AGENT_MAX_PER_HOUR:-30}
+    # 1 inclui o historico simulado (fonte simulacao-apresentacao) no catalogo e na analise. Padrao 0.
+    HUNTER_DEMO_HISTORY: ${HUNTER_DEMO_HISTORY:-0}
 services:
   api:
     <<: *runtime

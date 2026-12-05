@@ -128,10 +128,17 @@ Resposta:
 |---|---|
 | 401 | Sem login ou sessao expirada |
 | 422 | Pergunta curta/longa, historico com papel invalido ou mais de 10 turnos |
-| 429 | Limite de perguntas por hora atingido |
+| 429 | Limite de perguntas por hora atingido, ou pergunta anterior do mesmo usuario ainda em andamento |
 | 502 | Provedor respondeu erro ou formato invalido |
-| 503 | Assistente sem chave, mal configurado, sem migracao 010, chave recusada, saldo insuficiente ou limite do provedor |
-| 504 | Provedor nao respondeu no tempo configurado |
+| 503 | Assistente sem chave, mal configurado, sem migracao 010, chave recusada, saldo insuficiente, limite do provedor ou 4 perguntas ja em andamento no processo |
+| 504 | Provedor nao respondeu no tempo configurado, ou a resposta completa passou de 110 s |
+
+Concorrencia: uma pergunta por vez por usuario (impede contornar o limite por hora com pedidos
+paralelos) e no maximo 4 simultaneas por processo da API. O loop com o modelo nao segura conexao
+do banco: cada ferramenta e o registro de uso emprestam uma conexao do pool so durante a consulta.
+O prazo total de 110 s fica abaixo dos limites do cliente web (120 s), do celular (130 s) e do
+proxy (150 s). Buscas das ferramentas ignoram acentos e maiusculas (ex.: "mecanico" encontra
+"Mecânico").
 
 ## Regras do modelo (prompt de sistema)
 

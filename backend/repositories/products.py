@@ -4,10 +4,18 @@ from messaging.catalog import catalog_sql
 from messaging.catalog import shops as shops
 
 
+# Remove acentos comuns do portugues no SQL, sem depender da extensao unaccent.
+ACCENTED = "áàâãäéèêëíìîïóòôõöúùûüçñ"
+PLAIN = "aaaaaeeeeiiiiooooouuuucn"
+
+
 async def search(
-    conn, name, min_price, max_price, store, order, free, observed, page, limit
+    conn, name, min_price, max_price, store, order, free, observed, page, limit,
+    accent_insensitive=False,
 ):
-    where = "WHERE strpos(lower(nome),lower($1))>0 AND ($2::double precision IS NULL OR preco >= $2) AND ($3::double precision IS NULL OR preco <= $3) AND ($4::text IS NULL OR loja=$4)"
+    match = (f"strpos(translate(lower(nome),'{ACCENTED}','{PLAIN}'),translate(lower($1),'{ACCENTED}','{PLAIN}'))>0"
+             if accent_insensitive else "strpos(lower(nome),lower($1))>0")
+    where = "WHERE " + match + " AND ($2::double precision IS NULL OR preco >= $2) AND ($3::double precision IS NULL OR preco <= $3) AND ($4::text IS NULL OR loja=$4)"
     if free:
         where += " AND frete_gratis IS TRUE"
     params = [name, min_price, max_price, store]

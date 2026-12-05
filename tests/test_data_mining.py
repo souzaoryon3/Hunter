@@ -96,6 +96,14 @@ class DemoHistorySourceTests(unittest.TestCase):
             self.assertEqual(analysis_sources(), list(REAL_SOURCES) + [DEMO_SOURCE])
         self.assertNotIn(DEMO_SOURCE, REAL_SOURCES)
 
+    def test_catalog_current_price_ignores_simulation_outside_demo(self):
+        from messaging.catalog import CATALOGO_MULTISTORE, CATALOGO_OBSERVADO, without_demo
+        for sql in (CATALOGO_MULTISTORE, CATALOGO_OBSERVADO):
+            with patch.dict(os.environ, {'HUNTER_DEMO_HISTORY': '0'}):
+                self.assertIn("WHERE fonte_coleta <> 'simulacao-apresentacao'", without_demo(sql))
+            with patch.dict(os.environ, {'HUNTER_DEMO_HISTORY': '1'}):
+                self.assertEqual(without_demo(sql), sql)
+
 
 @unittest.skipUnless(os.environ.get('HUNTER_QUEUE_TESTS')=='1','Exige ambiente isolado')
 class MiningEndpointTests(unittest.IsolatedAsyncioTestCase):

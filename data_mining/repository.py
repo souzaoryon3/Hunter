@@ -3,13 +3,17 @@ import os
 
 REAL_SOURCES = ('html_publico', 'http_publico', 'html_publico_jsonld', 'captura_publica',
                 'api_oficial_mercadolivre', 'scrapling_browser_card', 'scrapling_public_card')
-MAX_ROWS = 20000
+MAX_ROWS = 60000
 # Historico simulado para demonstracao: so entra na analise com HUNTER_DEMO_HISTORY=1 (desligado por padrao).
 DEMO_SOURCE = 'simulacao-apresentacao'
 
 
+def demo_history_enabled():
+    return os.environ.get('HUNTER_DEMO_HISTORY') == '1'
+
+
 def analysis_sources():
-    return list(REAL_SOURCES) + ([DEMO_SOURCE] if os.environ.get('HUNTER_DEMO_HISTORY') == '1' else [])
+    return list(REAL_SOURCES) + ([DEMO_SOURCE] if demo_history_enabled() else [])
 
 
 async def observations(conn, days=90, product_id=None):
@@ -22,5 +26,5 @@ async def observations(conn, days=90, product_id=None):
           AND ($3::bigint IS NULL OR o.produto_id=$3)
         '''+retail+''' ORDER BY o.coletado_em,o.id LIMIT $4''',analysis_sources(),days,product_id,MAX_ROWS+1)
     if len(rows)>MAX_ROWS:
-        raise ValueError('Há mais de 20.000 observações. Reduza o período ou selecione um produto.')
+        raise ValueError('Há mais de 60.000 observações. Reduza o período ou selecione um produto.')
     return [dict(row) for row in rows]

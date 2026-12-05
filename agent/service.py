@@ -46,9 +46,9 @@ def _assistant_turn(message):
     return turn
 
 
-async def answer(question, history, conn, user_id, client, now=None):
+async def answer(question, history, connect, user_id, client, now=None):
+    """connect(): context manager que empresta uma conexao so durante cada ferramenta."""
     messages = build_messages(question, history, now)
-    ctx = ToolContext(conn, user_id)
     used, usage = [], {"prompt_tokens": 0, "completion_tokens": 0}
 
     def add_usage(data):
@@ -70,6 +70,7 @@ async def answer(question, history, conn, user_id, client, now=None):
             if not call.get("id"):
                 raise LLMError("Resposta invalida do provedor do assistente.")
             used.append(name)
-            result = await run_tool(name, function.get("arguments"), ctx)
+            async with connect() as conn:
+                result = await run_tool(name, function.get("arguments"), ToolContext(conn, user_id))
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
     return {"resposta": FALLBACK, "ferramentas": used, "uso": usage}

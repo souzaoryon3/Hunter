@@ -17,6 +17,7 @@ import asyncpg
 from cloud import messages, storage, telemetry
 from cloud.config import storage_settings
 from config.settings import database_url
+from data_mining.repository import DEMO_SOURCE, demo_history_enabled
 
 log = logging.getLogger("hunter.azure.export")
 
@@ -28,8 +29,14 @@ EXPORT_SQL = """SELECT DISTINCT ON (o.produto_id)
     JOIN hunter_catalog_products p ON p.id = o.produto_id
     LEFT JOIN hunter_text_results t ON t.observation_id = o.id
     LEFT JOIN hunter_analytics_results a ON a.observation_id = o.id
-    WHERE p.channel = 'retail'
+    WHERE p.channel = 'retail'{demo_filter}
     ORDER BY o.produto_id, o.coletado_em DESC, o.id DESC"""
+
+
+def export_sql():
+    # Fora do modo demonstracao, observacoes simuladas nao sao exportadas como preco atual.
+    demo = "" if demo_history_enabled() else f" AND o.fonte_coleta <> '{DEMO_SOURCE}'"
+    return EXPORT_SQL.format(demo_filter=demo)
 
 
 def build_export(rows, message, now=None):
@@ -51,7 +58,7 @@ async def fetch_catalog(dsn):
     try:
         if not await conn.fetchval("SELECT to_regclass('hunter_text_results') IS NOT NULL"):
             raise RuntimeError("Exportacao exige migracao 009.")
-        return await conn.fetch(EXPORT_SQL)
+        return await conn.fetch(export_sql())
     finally:
         await conn.close()
 
@@ -93,7 +100,13 @@ async def handle(item, queue, poison, settings, export, metrics):
         log.error("Falha na exportacao; nova tentativa pela fila",
                   extra={"solicitacao": message["id"], "erro": type(exc).__name__})
         return "retry"
-    await asyncio.to_thread(queue.delete_message, item)
+    try:
+        await asyncio.to_thread(queue.delete_message, item)
+    except Exception as exc:
+        # Recibo vencido (exportacao mais longa que o visibility timeout): o blob ja foi gravado;
+        # a mensagem reaparece e gera outra exportacao, mas o worker continua ativo.
+        log.warning("Exportacao concluida, mas a mensagem nao foi removida da fila",
+                    extra={"solicitacao": message["id"], "erro": type(exc).__name__})
     elapsed = (time.perf_counter() - started) * 1000
     log.info("Exportacao concluida", extra={"solicitacao": message["id"], **result,
                                              "duracao_ms": round(elapsed)})
@@ -126,11 +139,20 @@ async def run(poll_seconds=5):
     log.info("Worker Azure conectado; aguardando mensagens.",
              extra={"fila": settings.exports_queue})
     while True:
-        items = await asyncio.to_thread(lambda: list(queue.receive_messages(
-            messages_per_page=8, visibility_timeout=settings.visibility_seconds,
-            max_messages=8)))
+        # Uma mensagem por vez: o visibility timeout cobre so a exportacao em andamento.
+        try:
+            items = await asyncio.to_thread(lambda: list(queue.receive_messages(
+                messages_per_page=1, visibility_timeout=settings.visibility_seconds,
+                max_messages=1)))
+        except Exception as exc:
+            log.warning("Falha ao consultar a fila; nova tentativa", extra={"erro": type(exc).__name__})
+            items = []
         for item in items:
-            await handle(item, queue, poison, settings, export, metrics)
+            try:
+                await handle(item, queue, poison, settings, export, metrics)
+            except Exception as exc:
+                log.error("Falha ao tratar mensagem; nova tentativa pela fila",
+                          extra={"erro": type(exc).__name__})
         if not items:
             await asyncio.sleep(poll_seconds)
 

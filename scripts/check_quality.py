@@ -19,6 +19,7 @@ def main():
         "data_mining",
         "nlp",
         "agent",
+        "cloud",
         "scraping",
         "scripts",
         "ops",

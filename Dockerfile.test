@@ -12,6 +12,7 @@ COPY catalog_expansion/ catalog_expansion/
 COPY data_mining/ data_mining/
 COPY nlp/ nlp/
 COPY agent/ agent/
+COPY cloud/ cloud/
 COPY scraping/ scraping/
 COPY ops/ ops/
 COPY scripts/ scripts/
