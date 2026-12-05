@@ -350,3 +350,10 @@ Nao publicar o historico do repositorio original. Nenhum commit/push foi criado 
 - Teste publico (https://hunter-demo-26143.eastus.cloudapp.azure.com): /health/ready, /index.html, /assistente.html 200; /analytics/estatisticas 90 dias 200; busca com precos de 04/12; HTTP -> 308. Pergunta real ao assistente dentro do container api da VM: 9,3 s, ferramenta oportunidades, resposta correta.
 - Alertas hunter-api-falhas, hunter-api-lenta e hunter-storage-disponibilidade reativados. A VM FICA LIGADA (custo): desligar com docker compose stop no projeto hunter-demo + az vm deallocate -g PROVAP2 -n provap2 e desativar os alertas.
 - Pendente (mantido): remover o historico simulado e desligar HUNTER_DEMO_HISTORY depois da apresentacao (local e VM).
+
+## 2026-12-05 - Coleta real de hoje (todas as lojas) e atualizacao local + VM
+
+- Refresh por pagina de todos os 1016 produtos, uma loja por processo (delay 2 s). Pichau e TerabyteShop receberam 403 logo no inicio (o script para no primeiro bloqueio, nada contornado); para elas foi usada a coleta por listagem (collect_peripherals --target 200 --max-pages 10), como em 24/11.
+- Amazon: o processo parou no produto 104 com XMLSyntaxError (pagina malformada) e descartou as 58 ofertas lidas. Correcao em scripts/refresh_existing_prices.py: leitura da pagina isolada em page_offers(); qualquer excecao vira status erro_parser_<tipo> e a coleta segue. Amazon refeita em 2 processos paralelos, sem os 46 links que ja redirecionavam para fora da loja ou nao eram reconhecidos.
+- Importacao somente de produtos existentes (import_peripherals_report --new-per-store 0), local e na VM (backup /opt/hunter-backups/pre-coleta-20261205.dump): 645 precos reais de 05/12 -- KaBuM 206, Pichau 139, TerabyteShop 119, Amazon 139, Fast Shop 42. Relatorios em local-reports/coleta-20261205 (ignorado) e /opt/hunter-dados/coleta-20261205. Blob temporario apagado apos o uso.
+- Sem preco de hoje (continuam com o ultimo preco, simulado de 04/12): indisponiveis/404 (Fast Shop 59), Amazon com redirecionamento/nao reconhecido (~110), e os da Pichau/TerabyteShop fora das listagens.

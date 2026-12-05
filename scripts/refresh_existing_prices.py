@@ -68,6 +68,26 @@ def candidates(store, html, final, link):
 PARSE_ERRORS = (ValueError, KeyError, TypeError, AttributeError, IndexError)
 
 
+def page_offers(store, html, final, link):
+    """Ofertas da pagina que correspondem ao produto pedido."""
+    target = product_identity(store, link)
+    found = []
+    for extract in candidates(store, html, final, link):
+        try:
+            for item in extract():
+                try:
+                    item = normalize(item)
+                except PARSE_ERRORS:
+                    continue
+                if product_identity(store, item['link']) == target:
+                    found.append(item)
+        except PARSE_ERRORS:
+            continue
+        if found:
+            break
+    return found
+
+
 def refresh_store(store, links, delay, progress):
     use_browser = store in BROWSER_STORES
     session = transport.BrowserSession(
@@ -78,22 +98,11 @@ def refresh_store(store, links, delay, progress):
         for link in links:
             html, final, status, _meta = fetch_public_html(store, link, delay, browser=use_browser, session=session)
             if status == 'ok':
-                target = product_identity(store, link)
-                found = []
-                for extract in candidates(store, html, final, link):
-                    try:
-                        for item in extract():
-                            try:
-                                item = normalize(item)
-                            except PARSE_ERRORS:
-                                continue
-                            if product_identity(store, item['link']) == target:
-                                found.append(item)
-                    except PARSE_ERRORS:
-                        continue
-                    if found:
-                        break
-                if status == 'ok':
+                try:
+                    found = page_offers(store, html, final, link)
+                except Exception as exc:  # pagina malformada (ex.: XMLSyntaxError do lxml)
+                    status, found = 'erro_parser_' + type(exc).__name__, None
+                if found is not None:
                     if not found and 'schema.org/OutOfStock' in html:
                         status = 'indisponivel_na_loja'
                     elif len({str(i['preco']) for i in found}) == 1:
