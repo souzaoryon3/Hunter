@@ -73,7 +73,20 @@
             else card.append(element('p', 'hint', 'Preço legado sem data de coleta. Confirme na loja.'));
             if (product.produto_id && product.historico_disponivel) {
                 const details = element('details', 'price-history');
-                details.append(element('summary', '', 'Histórico de preços'));
+                details.append(element('summary', '', 'Histórico e análise de preço'));
+                const analysis = element('div', 'product-analysis');
+                const chartBox = element('div', 'analytics-chart');
+                analysis.append(element('p', 'hint', 'Carregando análise…'));
+                async function loadAnalysis() {
+                    const chart = window.HunterPriceChart;
+                    try {
+                        const data = await request(`/analytics/historico/${product.produto_id}?dias=90`);
+                        analysis.replaceChildren(chart.insight(data.leitura), chart.blackFriday(data.black_friday), chartBox);
+                        chart.render(chartBox, data.serie, {band: data.leitura && data.leitura.faixa_tipica, height: 220, maxWidth: 560});
+                    } catch (_) { analysis.replaceChildren(element('p', 'hint', 'Análise indisponível no momento.')); }
+                }
+                const observations = element('details', 'price-observations');
+                observations.append(element('summary', '', 'Ver coletas'));
                 const list = element('ol');
                 const more = element('button', 'button secondary', 'Carregar histórico');
                 more.type = 'button';
@@ -91,9 +104,12 @@
                     } catch (_) { status.textContent = 'Não foi possível carregar o histórico. Tente novamente.'; }
                     finally { loading = false; more.disabled = false; }
                 }
-                details.addEventListener('toggle', () => { if (details.open && page === 0) loadHistory(); });
+                let analysed = false;
+                details.addEventListener('toggle', () => { if (details.open && !analysed) { analysed = true; loadAnalysis(); } });
+                observations.addEventListener('toggle', () => { if (observations.open && page === 0) loadHistory(); });
                 more.addEventListener('click', loadHistory);
-                details.append(list, status, more); card.append(details);
+                observations.append(list, status, more);
+                details.append(analysis, observations); card.append(details);
             }
             const actions = element('div', 'card-actions');
             const href = safeProductLink(product.link);

@@ -11,6 +11,10 @@ from agent.config import AgentNotConfigured, AgentSettings
 from agent.llm import DeepSeekClient, LLMError
 from agent.service import answer
 from backend import database
+from backend.repositories import products as products_repo
+from data_mining.analysis import analytical_history, price_insight
+from data_mining.repository import observations
+from starlette.concurrency import run_in_threadpool
 from backend.dependencies import usuario_autenticado
 
 SUGESTOES = [
@@ -83,6 +87,29 @@ def get_agent_connector():
 router = APIRouter(prefix="/agente", tags=["Assistente"])
 
 
+async def _charts(connect, requests):
+    """Series dos produtos que o modelo consultou, para o cliente desenhar o grafico.
+    Falha aqui nunca derruba a resposta em texto."""
+    charts = []
+    for product_id, days in requests:
+        try:
+            async with connect() as conn:
+                item = await products_repo.product(conn, product_id)
+                rows = await observations(conn, days, product_id)
+            if not item or not rows:
+                continue
+            series = await run_in_threadpool(analytical_history, rows)
+            charts.append({
+                "produto_id": product_id, "nome": rows[-1]["nome"], "loja": item["loja"], "link": item["link"],
+                "dias": days,
+                "serie": [{k: p[k] for k in ("coletado_em", "preco", "simulado")} for p in series],
+                "leitura": price_insight(series),
+            })
+        except Exception:  # noqa: BLE001 - grafico e acessorio
+            continue
+    return charts
+
+
 @router.get("/sugestoes")
 async def sugestoes(usuario=Depends(usuario_autenticado)):
     return {"sugestoes": SUGESTOES}
@@ -145,6 +172,7 @@ async def _perguntar(body, user_id, connect, client, limit):
     return {
         "resposta": result["resposta"],
         "ferramentas": sorted(set(result["ferramentas"])),
+        "graficos": await _charts(connect, result.get("graficos") or []),
         "modelo": client.model,
         "aviso": "Respostas geradas por IA a partir do histórico observado. Confirme preço, frete e estoque na loja.",
     }

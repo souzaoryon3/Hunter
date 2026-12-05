@@ -7,12 +7,13 @@
   <title>
    Análises de preços — Hunter
   </title>
-  <link href="assets/css/ui.css?v=20261107-2" rel="stylesheet"/>
+  <link href="assets/css/ui.css?v=20261205" rel="stylesheet"/>
   <script defer src="runtime-config.js"></script>
   <script defer src="assets/js/api.js?v=20261107-2"></script>
   <script defer="" src="assets/js/ui.js?v=20261107-2">
   </script>
- <script defer src="assets/js/dashboard.js?v=20261107-2"></script>
+ <script defer src="assets/js/price-chart.js?v=20261205"></script>
+  <script defer src="assets/js/dashboard.js?v=20261205"></script>
  </head>
  <body data-page="analytics">
   <a class="skip-link" href="#main">
@@ -86,6 +87,7 @@
   <div id="analysisPanels">
    <div class="analytics-layout">
     <section class="panel"><h2>Trajetória do preço</h2><label>Produto<select id="productSelect"></select></label>
+     <div id="priceInsight"></div><div id="productBlackFriday"></div>
      <div class="analytics-chart" id="priceChart"></div><p class="hint" id="historyNote"></p>
      <details><summary>Ver observações em tabela</summary><div class="analytics-table"><table><caption>Histórico do produto selecionado</caption><thead><tr><th>Coleta</th><th>Preço</th><th>Média móvel (3)</th></tr></thead><tbody id="historyBody"></tbody></table></div></details>
     </section>
@@ -95,6 +97,28 @@
     <div class="analytics-table"><table><caption>Preços observados por oferta e loja</caption><thead><tr><th>Produto</th><th>Loja</th><th>Observações</th><th>Atual</th><th>Médio</th><th>Mínimo</th><th>Máximo</th><th>Variação</th></tr></thead><tbody id="statsBody"></tbody></table></div>
    </section>
   </div>
+  <section class="panel analytics-section black-friday" id="blackFridaySection" aria-labelledby="bfTitle">
+   <h2 id="bfTitle">Black Friday 2026: o desconto foi de verdade?</h2>
+   <p class="hint">Compara o menor preço da Black Week (23/11) até a Cyber Monday (30/11) com o preço das duas semanas anteriores e com o de outubro. Se o preço subiu antes e a "promoção" só voltou ao valor de outubro, é <strong>maquiagem de preço</strong>, prática alertada pelos Procons em 2026.</p>
+   <p class="hint" id="bfState" role="status">Carregando…</p>
+   <div id="bfContent" hidden>
+    <div class="analytics-metrics">
+     <article class="panel"><span>Produtos avaliados</span><strong id="bfAvaliados">0</strong></article>
+     <article class="panel good"><span>Desconto real</span><strong id="bfReal">0</strong><small id="bfRealMedian"></small></article>
+     <article class="panel warn"><span>Maquiagem de preço</span><strong id="bfMaquiagem">0</strong><small id="bfMaqMedian"></small></article>
+     <article class="panel"><span>Sem desconto</span><strong id="bfSem">0</strong></article>
+    </div>
+    <div class="analytics-layout">
+     <section><h3>Em que dia o preço foi o menor</h3><div class="bf-days" id="bfDays"></div></section>
+     <section><h3>Por loja</h3><div class="analytics-table"><table><caption>Resultado da Black Friday por loja</caption><thead><tr><th>Loja</th><th>Produtos</th><th>Desconto real</th><th>Maquiagem</th><th>Mediana vs outubro</th></tr></thead><tbody id="bfStores"></tbody></table></div></section>
+    </div>
+    <div class="analytics-layout">
+     <section><h3>Maiores descontos reais</h3><ol class="bf-list" id="bfTop"></ol></section>
+     <section><h3>Maquiagens mais fortes</h3><ol class="bf-list" id="bfMakeup"></ol></section>
+    </div>
+    <p class="hint" id="bfNote"></p>
+   </div>
+  </section>
   <section class="panel analytics-section"><h2>Perfis de comportamento</h2><p class="hint">K-Means com características normalizadas. Grupos exploratórios; não comparam SKUs equivalentes nem preveem preços.</p>
    <p id="clusterNote" role="status"></p><div class="analytics-chart" id="clusterChart"></div><div id="clusterGroups"></div>
   </section>

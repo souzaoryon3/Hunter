@@ -1,8 +1,14 @@
 """Estatistica por oferta; sem previsoes nem preenchimento de historico ausente."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
+
+from data_mining.repository import DEMO_SOURCE
+
+# Brasil sem horario de verao desde 2019: UTC-3 fixo, sem depender de tzdata.
+BRASILIA = timezone(timedelta(hours=-3))
+BLACK_FRIDAY_2026 = date(2026, 11, 27)
 
 FEATURES = ['log_preco_medio', 'volatilidade_percentual', 'variacao_percentual', 'observacoes']
 
@@ -25,26 +31,36 @@ def statistics(rows, now=None, threshold=5):
     frame = prepare(rows, now)
     products = []
     if not frame.empty:
-        for pid, group in frame.groupby('produto_id', sort=True):
-            prices = group['preco'].astype(float)
-            last = group.iloc[-1]
-            n = len(group)
-            variation = float((prices.iloc[-1] / prices.iloc[0] - 1) * 100) if n >= 2 else None
-            drop = float((1 - prices.iloc[-1] / prices.iloc[-2]) * 100) if n >= 2 else None
-            discount = float((1 - prices.iloc[-1] / prices.iloc[:-1].mean()) * 100) if n >= 2 else None
+        # Vetorizado por produto (antes: laco por grupo, lento com dezenas de milhares de linhas).
+        frame = frame.assign(preco=frame['preco'].astype(float), dia=frame['coletado_em'].dt.normalize())
+        groups = frame.groupby('produto_id', sort=True)
+        prices = groups['preco']
+        agg = pd.DataFrame(dict(n=prices.size(), first=prices.first(), last=prices.last(), mean=prices.mean(),
+                                total=prices.sum(), low=prices.min(), high=prices.max(), std=prices.std(ddof=0),
+                                days=groups['dia'].nunique()))
+        tail = groups.tail(1).set_index('produto_id')
+        head = groups.head(1).set_index('produto_id')
+        before = groups.nth(-2).set_index('produto_id')
+        for pid, a in agg.iterrows():
+            last = tail.loc[pid]
+            n = int(a['n'])
+            prev = before.loc[pid] if n >= 2 else None
+            variation = float((a['last'] / a['first'] - 1) * 100) if n >= 2 else None
+            drop = float((1 - a['last'] / prev['preco']) * 100) if n >= 2 else None
+            discount = float((1 - a['last'] / ((a['total'] - a['last']) / (n - 1))) * 100) if n >= 2 else None
             fresh = (now - last['coletado_em']).total_seconds() <= 7 * 86400
-            near = n >= 2 and (last['coletado_em']-group.iloc[-2]['coletado_em']).total_seconds() <= 7*86400
-            days = int(group['coletado_em'].dt.normalize().nunique())
+            near = n >= 2 and (last['coletado_em'] - prev['coletado_em']).total_seconds() <= 7 * 86400
+            days = int(a['days'])
             detected = bool(n >= 2 and fresh and near and last['disponivel'] and drop >= threshold)
             opportunity = bool(detected and n >= 3 and days >= 2 and discount >= threshold)
             products.append(dict(produto_id=int(pid), nome=str(last['nome']), loja=str(last['loja']),
-                preco_atual=float(prices.iloc[-1]), preco_medio=float(prices.mean()),
-                preco_minimo=float(prices.min()), preco_maximo=float(prices.max()), observacoes=n,
+                preco_atual=float(a['last']), preco_medio=float(a['mean']),
+                preco_minimo=float(a['low']), preco_maximo=float(a['high']), observacoes=n,
                 dias_observados=days, variacao_percentual=variation, queda_recente_percentual=drop,
                 desconto_media_anterior_percentual=discount,
-                volatilidade_percentual=float(prices.std(ddof=0)/prices.mean()*100) if n >= 2 else None,
+                volatilidade_percentual=float(a['std'] / a['mean'] * 100) if n >= 2 else None,
                 disponivel=bool(last['disponivel']), atualizado=bool(fresh),
-                primeira_observacao=group.iloc[0]['coletado_em'].isoformat(),
+                primeira_observacao=head.loc[pid, 'coletado_em'].isoformat(),
                 ultima_observacao=last['coletado_em'].isoformat(),
                 queda_detectada=detected, oportunidade=opportunity))
     return dict(produtos=products, resumo=dict(produtos=len(products), observacoes=int(len(frame)),
@@ -63,7 +79,102 @@ def analytical_history(rows, now=None):
     return [dict(coletado_em=row['coletado_em'].isoformat(), preco=float(row['preco']),
         media_movel_3=None if pd.isna(means.loc[index]) else float(means.loc[index]),
         variacao_anterior_percentual=None if pd.isna(changes.loc[index]) else float(changes.loc[index]),
-        disponivel=bool(row['disponivel'])) for index, row in frame.iterrows()]
+        disponivel=bool(row['disponivel']),
+        simulado=row.get('fonte_coleta') == DEMO_SOURCE) for index, row in frame.iterrows()]
+
+
+def price_insight(series):
+    """Leitura do preco atual no estilo dos comparadores: faixa tipica (P25-P75), minimo,
+    maximo, classificacao baixo/tipico/alto e ha quantos dias nao ficava tao barato."""
+    prices = [p['preco'] for p in series]
+    if len(prices) < 2:
+        return dict(status='dados_insuficientes', mensagem='São necessárias ao menos duas observações.')
+    current, previous = prices[-1], prices[:-1]
+    low, high = float(np.percentile(prices, 25)), float(np.percentile(prices, 75))
+    level = None
+    if len(prices) >= 5 and high > low:
+        level = 'baixo' if current < low else 'alto' if current > high else 'tipico'
+    cheaper_before = [p for p in reversed(series[:-1]) if p['preco'] < current]
+    last = pd.Timestamp(series[-1]['coletado_em'])
+    since = pd.Timestamp(cheaper_before[0]['coletado_em']) if cheaper_before else pd.Timestamp(series[0]['coletado_em'])
+    return dict(status='ok', preco_atual=current, minimo=min(prices), maximo=max(prices),
+                faixa_tipica=[low, high], classificacao=level,
+                menor_preco_do_periodo=current <= min(previous),
+                dias_sem_preco_menor=int((last - since).days),
+                simuladas=sum(bool(p.get('simulado')) for p in series), observacoes=len(series))
+
+
+def black_friday(rows, event_day, now=None, include_products=False):
+    """Compara o menor preco da Black Week ate a Cyber Monday com o preco das duas semanas
+    anteriores e com o de 3 a 5 semanas antes: separa desconto real de 'maquiagem'
+    (preco sobe antes e a promocao so devolve o valor antigo, alerta recorrente dos Procons)."""
+    frame = prepare(rows, now)
+    day = pd.Timestamp(event_day).tz_localize(BRASILIA)
+    windows = dict(outubro=(day - pd.Timedelta(days=34), day - pd.Timedelta(days=20)),
+                   antes=(day - pd.Timedelta(days=14), day - pd.Timedelta(days=4)),
+                   evento=(day - pd.Timedelta(days=4), day + pd.Timedelta(days=4)))
+    base = dict(data=str(event_day), janelas={k: [str(a.date()), str((b - pd.Timedelta(days=1)).date())]
+                                              for k, (a, b) in windows.items()})
+    products = []
+    if not frame.empty:
+        when = frame['coletado_em'].dt.tz_convert(BRASILIA)
+        frame = frame.assign(janela=np.select(
+            [(when >= a) & (when < b) for a, b in windows.values()], list(windows), default=''))
+        frame = frame.loc[frame['janela'] != ''].assign(preco=lambda f: f['preco'].astype(float))
+        refs = (frame.loc[frame['janela'] != 'evento'].groupby(['produto_id', 'janela'])['preco'].median()
+                .unstack().reindex(columns=['outubro', 'antes']))
+        event = frame.loc[frame['janela'] == 'evento']
+        best = event.loc[event.groupby('produto_id')['preco'].idxmin()].set_index('produto_id')
+        last = frame.groupby('produto_id').tail(1).set_index('produto_id')
+        table = refs.join(best[['preco', 'coletado_em']], how='inner').dropna(subset=['outubro', 'antes'])
+        for pid, row in table.sort_index().iterrows():
+            ref_out, ref_before, price = float(row['outubro']), float(row['antes']), float(row['preco'])
+            vs_before, vs_october = 1 - price / ref_before, 1 - price / ref_out
+            raised = ref_before / ref_out - 1
+            if raised >= 0.05 and vs_october < 0.03 and vs_before >= 0.05:
+                kind = 'maquiagem'
+            elif vs_october >= 0.05 and vs_before >= 0.05:
+                kind = 'desconto_real'
+            elif abs(vs_before) < 0.03:
+                kind = 'sem_desconto'
+            else:
+                kind = 'variacao_pequena'
+            products.append(dict(produto_id=int(pid), nome=str(last.loc[pid, 'nome']), loja=str(last.loc[pid, 'loja']),
+                preco_outubro=ref_out, preco_antes=ref_before, preco_black_friday=price,
+                dia_menor_preco=str(row['coletado_em'].tz_convert(BRASILIA).date()),
+                desconto_vs_antes_percentual=round(vs_before * 100, 2),
+                desconto_vs_outubro_percentual=round(vs_october * 100, 2),
+                alta_antes_percentual=round(raised * 100, 2), classificacao=kind))
+    if not products:
+        return dict(base, status='dados_insuficientes', produtos_avaliados=0, mensagem=(
+            'Sem histórico suficiente: cada produto precisa de preços em outubro, nas duas semanas '
+            'anteriores e durante a Black Week.'))
+    kinds = ('desconto_real', 'maquiagem', 'sem_desconto', 'variacao_pequena')
+    count = {k: sum(p['classificacao'] == k for p in products) for k in kinds}
+    real = [p['desconto_vs_outubro_percentual'] for p in products if p['classificacao'] == 'desconto_real']
+    makeup = [p for p in products if p['classificacao'] == 'maquiagem']
+    stores = {}
+    for p in products:
+        stores.setdefault(p['loja'], []).append(p)
+    per_store = [dict(loja=store, produtos=len(items),
+                      desconto_real_percentual=round(100 * sum(i['classificacao'] == 'desconto_real' for i in items) / len(items), 1),
+                      maquiagem_percentual=round(100 * sum(i['classificacao'] == 'maquiagem' for i in items) / len(items), 1),
+                      mediana_desconto_vs_outubro=round(float(np.median([i['desconto_vs_outubro_percentual'] for i in items])), 2))
+                 for store, items in sorted(stores.items())]
+    by_day = pd.Series([p['dia_menor_preco'] for p in products if p['desconto_vs_antes_percentual'] >= 3]).value_counts().sort_index()
+    return dict(base, status='ok', produtos_avaliados=len(products), classificacoes=count,
+        mediana_desconto_real_percentual=round(float(np.median(real)), 2) if real else None,
+        mediana_desconto_anunciado_maquiagem_percentual=round(float(np.median(
+            [p['desconto_vs_antes_percentual'] for p in makeup])), 2) if makeup else None,
+        dia_do_menor_preco=[dict(dia=d, produtos=int(n)) for d, n in by_day.items()],
+        lojas=per_store,
+        maiores_descontos_reais=sorted([p for p in products if p['classificacao'] == 'desconto_real'],
+                                       key=lambda p: p['desconto_vs_outubro_percentual'], reverse=True)[:10],
+        maquiagens=sorted(makeup, key=lambda p: p['alta_antes_percentual'], reverse=True)[:10],
+        **(dict(produtos=products) if include_products else {}),
+        mensagem=('Desconto real: menor preço da Black Week à Cyber Monday ao menos 5% abaixo do preço '
+                  'das duas semanas anteriores e do de outubro. Maquiagem: preço subiu 5% ou mais antes '
+                  'e a "promoção" ficou a menos de 3% do preço de outubro.'))
 
 
 def cluster_products(rows, k=3, now=None):

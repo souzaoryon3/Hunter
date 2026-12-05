@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, patch
 
 import asyncpg
 
-from data_mining.analysis import statistics, analytical_history, cluster_products
+from data_mining.analysis import (BLACK_FRIDAY_2026, analytical_history, black_friday, cluster_products,
+                                  price_insight, statistics)
 from data_mining.demo import demo_rows
 from messaging.config import Settings
 from messaging.testing import require_isolated
@@ -83,6 +84,57 @@ class MiningCalculationTests(unittest.TestCase):
         self.assertEqual(cluster_products(same_day,3,NOW)['status'],'dados_insuficientes')
         with self.assertRaises(ValueError):
             cluster_products(identical,1,NOW)
+
+
+def daily(pid, prices_by_day, store='Loja A'):
+    """prices_by_day: {date: preco} -> linhas com horario fixo (15h UTC = 12h Brasilia)."""
+    return [dict(id=pid*1000+i, produto_id=pid, nome=f'Produto {pid}', loja=store, preco=p, disponivel=True,
+                 coletado_em=datetime(d.year, d.month, d.day, 15, tzinfo=timezone.utc),
+                 fonte_coleta='simulacao-apresentacao' if i % 2 else 'html_publico')
+            for i, (d, p) in enumerate(sorted(prices_by_day.items()))]
+
+
+def curve(october, before, event, after=None):
+    from datetime import date as d
+    days = {d(2026, 10, 25): october, d(2026, 11, 1): october, d(2026, 11, 15): before, d(2026, 11, 20): before,
+            d(2026, 11, 27): event}
+    if after is not None:
+        days[d(2026, 12, 3)] = after
+    return days
+
+
+class PriceInsightAndBlackFridayTests(unittest.TestCase):
+    END = datetime(2026, 12, 5, tzinfo=timezone.utc)
+
+    def test_black_friday_separates_real_discount_makeup_and_none(self):
+        rows = (daily(1, curve(200, 200, 170, 200)) + daily(2, curve(100, 120, 101, 120))
+                + daily(3, curve(300, 300, 299, 300), store='Loja B'))
+        result = black_friday(rows, BLACK_FRIDAY_2026, self.END)
+        kinds = {p['produto_id']: p['classificacao'] for p in result['maiores_descontos_reais'] + result['maquiagens']}
+        self.assertEqual(kinds, {1: 'desconto_real', 2: 'maquiagem'})
+        self.assertEqual(result['classificacoes'], dict(desconto_real=1, maquiagem=1, sem_desconto=1, variacao_pequena=0))
+        self.assertEqual(result['mediana_desconto_real_percentual'], 15.0)
+        self.assertEqual(result['maquiagens'][0]['alta_antes_percentual'], 20.0)
+        self.assertEqual([d['dia'] for d in result['dia_do_menor_preco']], ['2026-11-27'])
+        self.assertEqual({s['loja'] for s in result['lojas']}, {'Loja A', 'Loja B'})
+        self.assertNotIn('produtos', result)
+        self.assertEqual(len(black_friday(rows, BLACK_FRIDAY_2026, self.END, include_products=True)['produtos']), 3)
+
+    def test_black_friday_requires_all_windows(self):
+        from datetime import date as d
+        rows = daily(1, {d(2026, 11, 27): 100, d(2026, 11, 20): 110})
+        result = black_friday(rows, BLACK_FRIDAY_2026, self.END)
+        self.assertEqual((result['status'], result['produtos_avaliados']), ('dados_insuficientes', 0))
+
+    def test_history_marks_simulated_points_and_insight(self):
+        series = analytical_history(daily(1, curve(200, 200, 170, 200)), self.END)
+        self.assertEqual([p['simulado'] for p in series], [False, True, False, True, False, True])
+        insight = price_insight(series)
+        self.assertEqual((insight['minimo'], insight['maximo'], insight['preco_atual']), (170, 200, 200))
+        self.assertEqual(insight['classificacao'], None)  # faixa tipica sem largura: nao classifica
+        cheap = price_insight(analytical_history(daily(2, curve(200, 210, 190, 150)), self.END))
+        self.assertEqual((cheap['classificacao'], cheap['menor_preco_do_periodo']), ('baixo', True))
+        self.assertEqual(price_insight(series[:1])['status'], 'dados_insuficientes')
 
 
 class DemoHistorySourceTests(unittest.TestCase):

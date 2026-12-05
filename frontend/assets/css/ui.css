@@ -971,3 +971,58 @@ max-width:100%}
 flex-direction:column;
 align-items:stretch}
 }
+
+/* Grafico de historico de precos (price-chart.js) */
+.price-chart{width:100%;height:auto;display:block;touch-action:pan-y}
+.price-chart .pc-grid{stroke:var(--line)}
+.price-chart .pc-axis{fill:var(--muted);font-size:11px}
+.price-chart .pc-band{fill:#285a3e14}
+.price-chart .pc-band-label{fill:var(--green);font-size:10px}
+.price-chart .pc-blackweek{fill:#18231d0d}
+.price-chart .pc-bf-line{stroke:#18231d59;stroke-dasharray:3 3}
+.price-chart .pc-event{fill:var(--ink);font-size:11px;font-weight:700}
+.price-chart .pc-line{fill:none;stroke:var(--green);stroke-width:2.4;stroke-linejoin:round}
+.price-chart .pc-real{fill:var(--white);stroke:var(--green);stroke-width:2}
+.price-chart .pc-min{fill:#1f7a4d}
+.price-chart .pc-max{fill:#b3412e}
+.price-chart .pc-mark{fill:var(--ink);font-size:10.5px;font-weight:600;paint-order:stroke;stroke:var(--white);stroke-width:3px}
+.price-chart .pc-current{fill:var(--green);font-size:12px;font-weight:700}
+.price-chart .pc-cursor line{stroke:var(--ink);stroke-opacity:.35}
+.price-chart .pc-cursor circle{fill:var(--yellow);stroke:var(--ink)}
+.price-chart .pc-cursor text{fill:var(--ink);font-size:11.5px;font-weight:700;paint-order:stroke;stroke:var(--white);stroke-width:4px}
+.pc-legend{display:flex;flex-wrap:wrap;gap:.35rem 1rem;margin:.4rem 0 0;font-size:.8rem;color:var(--muted)}
+.pc-key::before{content:"";display:inline-block;width:14px;height:10px;margin-right:.35rem;vertical-align:middle;border-radius:2px}
+.pc-key.line::before{height:3px;background:var(--green)}
+.pc-key.real::before{width:9px;height:9px;border-radius:50%;border:2px solid var(--green);background:var(--white)}
+.pc-key.band::before{background:#285a3e24}
+.pc-key.bw::before{background:#18231d1a}
+.price-insight{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;margin:.4rem 0}
+.price-insight p{margin:0}
+.price-verdict{display:inline-block;padding:.2rem .65rem;border-radius:999px;font-weight:700;font-size:.85rem}
+.price-verdict.baixo{background:#dff5e7;color:#14633a}
+.price-verdict.tipico{background:#eef0e8;color:var(--ink)}
+.price-verdict.alto{background:#fbe3dd;color:#8a2b1b}
+.price-note.good{color:#14633a;font-weight:600}
+.bf-verdict{border-left:4px solid var(--line);padding:.35rem .75rem;margin:.5rem 0;background:var(--white);border-radius:8px}
+.bf-verdict p{margin:.15rem 0 0}
+.bf-verdict.desconto_real{border-color:#1f7a4d}
+.bf-verdict.maquiagem{border-color:#c4561f;background:#fff6f0}
+.bf-verdict.sem_desconto{border-color:var(--muted)}
+.product-analysis{margin:.5rem 0}
+.price-observations{margin-top:.5rem}
+.price-observations summary{cursor:pointer;color:var(--muted)}
+/* Black Friday no dashboard */
+.black-friday .analytics-metrics article.good strong{color:#14633a}
+.black-friday .analytics-metrics article.warn strong{color:#a8441a}
+.black-friday .analytics-metrics small{display:block;color:var(--muted);font-size:.78rem}
+.bf-days{display:grid;gap:.3rem}
+.bf-day{display:grid;grid-template-columns:7.5rem 1fr 3rem;align-items:center;gap:.5rem;font-size:.88rem}
+.bf-bar{display:block;height:12px;border-radius:6px;background:#285a3e59}
+.bf-day.friday .bf-bar{background:var(--green)}
+.bf-day-count{text-align:right;font-variant-numeric:tabular-nums}
+.bf-list{padding-left:1.2rem;margin:.3rem 0}
+.bf-list li{margin:.3rem 0}
+.link-button{background:none;border:0;padding:0;color:var(--green);font:inherit;font-weight:600;text-align:left;cursor:pointer;text-decoration:underline}
+/* Grafico na resposta do assistente */
+.assistant-chart{margin:.8rem 0 0;padding:.6rem .7rem;background:var(--white);border:1px solid var(--line);border-radius:12px}
+.assistant-chart figcaption{font-size:.9rem}

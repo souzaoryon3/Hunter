@@ -52,6 +52,22 @@
             return item;
         }
 
+        // Graficos dos produtos que o assistente consultou (dados da API, nunca do texto do modelo).
+        function charts(item, list) {
+            const chart = window.HunterPriceChart;
+            if (!chart) return;
+            for (const data of list.slice(0, 3)) {
+                const figure = element('figure', 'assistant-chart');
+                const caption = element('figcaption', '');
+                caption.append(element('strong', '', data.nome), element('span', 'hint', ` · ${data.loja} · últimos ${data.dias} dias`));
+                const box = element('div', 'analytics-chart');
+                figure.append(caption, chart.insight(data.leitura), box);
+                item.querySelector('.assistant-body').append(figure);
+                chart.render(box, data.serie, {band: data.leitura && data.leitura.faixa_tipica, height: 210, maxWidth: 620});
+            }
+            if (list.length) item.scrollIntoView({block: 'nearest'});
+        }
+
         function welcome() {
             empty($('chatMessages'), 'Comece uma conversa', 'Pergunte sobre um produto, compare lojas ou consulte seus alertas.');
         }
@@ -73,7 +89,8 @@
                     body: {pergunta: question, historico: history.slice(-MAX_TURNS)}});
                 waiting.remove();
                 const tools = (data.ferramentas || []).length ? `Fontes: ${data.ferramentas.join(', ').replaceAll('_', ' ')}` : '';
-                bubble('assistant', data.resposta, tools);
+                const answer = bubble('assistant', data.resposta, tools);
+                charts(answer, data.graficos || []);
                 history.push({papel: 'usuario', texto: question.slice(0, 4000)}, {papel: 'assistente', texto: String(data.resposta).slice(0, 4000)});
             } catch (error) {
                 waiting.remove();

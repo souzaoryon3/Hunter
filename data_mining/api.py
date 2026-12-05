@@ -5,7 +5,8 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 
-from data_mining.analysis import statistics, analytical_history, cluster_products
+from data_mining.analysis import (BLACK_FRIDAY_2026, analytical_history, black_friday, cluster_products,
+                                  price_insight, statistics)
 from data_mining.demo import demo_rows
 from data_mining.repository import observations
 
@@ -64,8 +65,18 @@ def create_router(get_db):
             raise HTTPException(404,'Produto não encontrado nesta origem.')
         summary=await run_in_threadpool(statistics,rows)
         series=await run_in_threadpool(analytical_history,rows)
+        event=await run_in_threadpool(black_friday,rows,BLACK_FRIDAY_2026,None,True)
         return {**envelope(origem,dias),'produto':next(iter(summary['produtos']),None),
-                'serie':series,'mensagem':summary['mensagem']}
+                'serie':series,'leitura':price_insight(series),
+                'black_friday':next(iter(event.get('produtos',[])),None),'mensagem':summary['mensagem']}
+
+    @router.get('/black-friday')
+    async def black_friday_report(origem:Literal['real','demo']='real',conn=Depends(get_db)):
+        """Black Friday 2026 (27/11): desconto real x 'maquiagem' de preco."""
+        start=datetime.combine(BLACK_FRIDAY_2026-timedelta(days=35),datetime.min.time(),timezone.utc)
+        days=max(1,min(365,(datetime.now(timezone.utc)-start).days+1))
+        rows=await dataset(conn,origem,days)
+        return {**envelope(origem,days),**await run_in_threadpool(black_friday,rows,BLACK_FRIDAY_2026)}
 
     @router.get('/agrupamentos')
     async def clusters(origem:Literal['real','demo']='real',dias:int=Query(90,ge=1,le=365),

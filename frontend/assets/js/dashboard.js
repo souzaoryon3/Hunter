@@ -69,7 +69,7 @@
             [p.nome,p.loja,p.observacoes,money(p.preco_atual),money(p.preco_medio),money(p.preco_minimo),money(p.preco_maximo),percent(p.variacao_percentual)]
                 .forEach(value=>row.append(el('td',value)));
             $('statsBody').append(row);
-            const option=el('option',p.nome); option.value=p.produto_id; $('productSelect').append(option);
+            const option=el('option',`${p.nome} — ${p.loja}`); option.value=p.produto_id; $('productSelect').append(option);
         });
         $('emptyAnalysis').hidden=data.produtos.length>0;
         $('analysisPanels').hidden=!data.produtos.length;
@@ -93,14 +93,17 @@
     async function loadHistory() {
         historyController?.abort(); historyController=new AbortController();
         const version=revision, signal=historyController.signal;
-        chartState.delete($('priceChart'));
         $('priceChart').replaceChildren(el('p','Carregando histórico…','hint'));
+        $('priceInsight').replaceChildren(); $('productBlackFriday').replaceChildren();
         $('historyBody').replaceChildren();
         try {
             const data=await get('/analytics/historico/'+$('productSelect').value,options(),signal);
             if (signal.aborted || version!==revision) return;
-            chart($('priceChart'),data.serie.map(p=>({x:Date.parse(p.coletado_em),y:p.preco,average:p.media_movel_3,label:`${new Date(p.coletado_em).toLocaleString('pt-BR')}: ${money(p.preco)}`})));
-            $('historyNote').textContent=data.serie.length<2 ? 'Uma observação: ainda não há tendência ou variação para comparar.' : 'Linha verde: preço observado. Linha tracejada: média móvel de 3 observações, sem interpolar dias ausentes.';
+            const priceChart=window.HunterPriceChart;
+            $('priceInsight').replaceChildren(priceChart.insight(data.leitura));
+            $('productBlackFriday').replaceChildren(priceChart.blackFriday(data.black_friday));
+            priceChart.render($('priceChart'),data.serie,{band:data.leitura && data.leitura.faixa_tipica});
+            $('historyNote').textContent=data.serie.length<2 ? 'Uma observação: ainda não há tendência ou variação para comparar.' : 'O preço vale até a coleta seguinte (degraus, sem interpolar). Faixa típica: metade central dos preços do período, como nos comparadores.';
             data.serie.forEach(p=>{
                 const row=el('tr'); [new Date(p.coletado_em).toLocaleString('pt-BR'),money(p.preco),money(p.media_movel_3)]
                     .forEach(value=>row.append(el('td',value))); $('historyBody').append(row);
@@ -108,6 +111,36 @@
         } catch (err) {
             if (err.name!=='AbortError' && version===revision) $('priceChart').replaceChildren(el('p',err.message,'hint'));
         }
+    }
+    function renderBlackFriday(data) {
+        if (data.status!=='ok') { $('bfState').textContent=data.mensagem; $('bfContent').hidden=true; return; }
+        const c=data.classificacoes, share=n=>`${n} (${Math.round(100*n/data.produtos_avaliados)}%)`;
+        $('bfAvaliados').textContent=data.produtos_avaliados;
+        $('bfReal').textContent=share(c.desconto_real); $('bfMaquiagem').textContent=share(c.maquiagem);
+        $('bfSem').textContent=share(c.sem_desconto);
+        $('bfRealMedian').textContent=data.mediana_desconto_real_percentual==null ? '' : `mediana de ${percent(data.mediana_desconto_real_percentual)} abaixo de outubro`;
+        $('bfMaqMedian').textContent=data.mediana_desconto_anunciado_maquiagem_percentual==null ? '' : `"desconto" aparente de ${percent(data.mediana_desconto_anunciado_maquiagem_percentual)}`;
+        const days=$('bfDays'); days.replaceChildren();
+        const peak=Math.max(1,...data.dia_do_menor_preco.map(d=>d.produtos));
+        data.dia_do_menor_preco.forEach(d=>{
+            const row=el('div',null,'bf-day'+(d.dia==='2026-11-27' ? ' friday' : ''));
+            const bar=el('span',null,'bf-bar'); bar.style.width=`${Math.max(2,100*d.produtos/peak)}%`;
+            row.append(el('span',new Date(d.dia+'T12:00:00-03:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'}),'bf-day-label'),bar,el('span',String(d.produtos),'bf-day-count'));
+            days.append(row);
+        });
+        $('bfStores').replaceChildren(...data.lojas.map(l=>{
+            const row=el('tr'); [l.loja,l.produtos,`${l.desconto_real_percentual}%`,`${l.maquiagem_percentual}%`,percent(l.mediana_desconto_vs_outubro)].forEach(v=>row.append(el('td',String(v))));
+            return row;
+        }));
+        const item=(p,text)=>{
+            const li=el('li'); const button=el('button',p.nome,'link-button'); button.type='button';
+            button.addEventListener('click',()=>{ $('productSelect').value=String(p.produto_id); loadHistory(); $('priceChart').scrollIntoView({block:'center'}); });
+            li.append(button,el('span',` · ${p.loja} · ${text}`,'hint')); return li;
+        };
+        $('bfTop').replaceChildren(...data.maiores_descontos_reais.map(p=>item(p,`${money(p.preco_outubro)} → ${money(p.preco_black_friday)} (−${percent(p.desconto_vs_outubro_percentual)})`)));
+        $('bfMakeup').replaceChildren(...data.maquiagens.map(p=>item(p,`${money(p.preco_outubro)} → ${money(p.preco_antes)} → "promoção" ${money(p.preco_black_friday)}`)));
+        $('bfNote').textContent=data.mensagem;
+        $('bfState').textContent=''; $('bfContent').hidden=false;
     }
     async function load() {
         controller?.abort(); historyController?.abort(); controller=new AbortController();
@@ -118,10 +151,14 @@
         $('sourceBadge').classList.toggle('demo-badge',$('dataOrigin').value==='demo');
         $('refreshAnalysis').disabled=true;
         try {
-            const [stats,groups]=await Promise.all([get('/analytics/estatisticas',options(),signal),get('/analytics/agrupamentos',{...options(),k:$('clusterCount').value},signal)]);
+            const [stats,groups,event]=await Promise.all([get('/analytics/estatisticas',options(),signal),get('/analytics/agrupamentos',{...options(),k:$('clusterCount').value},signal),
+                get('/analytics/black-friday',{origem:$('dataOrigin').value},signal).catch(()=>({status:'erro',mensagem:'Análise da Black Friday indisponível.'}))]);
             if (signal.aborted || version!==revision) return;
             $('sourceNote').textContent=stats.aviso;
-            renderStats(stats); renderClusters(groups);
+            const selected=$('productSelect').value;
+            renderStats(stats); renderClusters(groups); renderBlackFriday(event);
+            const featured=selected || (event.maiores_descontos_reais && event.maiores_descontos_reais[0] && String(event.maiores_descontos_reais[0].produto_id));
+            if (featured && [...$('productSelect').options].some(o=>o.value===featured)) $('productSelect').value=featured;
             $('dashboardContent').hidden=false; $('dashboardState').textContent='Análises atualizadas.';
             if (stats.produtos.length) await loadHistory();
         } catch (err) {
