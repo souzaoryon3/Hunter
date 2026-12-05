@@ -67,8 +67,15 @@ class MobileBridgeTests(unittest.TestCase):
         self.assertEqual(data['body'], body)
         self.assertEqual(data['authorization'], 'Bearer fixture-token')
 
+    def test_assistant_routes_are_forwarded_with_auth(self):
+        body = json.dumps({'pergunta': 'qual o melhor mouse?', 'historico': []})
+        status, data = self.request('POST', '/agente/perguntar', body, {'Content-Type': 'application/json', 'Authorization': 'Bearer fixture-token'})
+        self.assertEqual((status, data['path'], data['body'], data['authorization']), (200, '/agente/perguntar', body, 'Bearer fixture-token'))
+        self.assertEqual(self.request('GET', '/agente/sugestoes')[0], 200)
+
     def test_files_docs_private_backend_paths_are_not_exposed(self):
-        for path in ('/.env', '/docs', '/index.html', '/admin', '/../../.env', 'http://example.invalid/usuario'):
+        for path in ('/.env', '/docs', '/index.html', '/admin', '/../../.env', 'http://example.invalid/usuario',
+                     '/agente', '/agente/outra-rota'):
             with self.subTest(path=path):
                 self.assertEqual(self.request('GET', path)[0], 404)
 

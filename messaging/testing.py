@@ -42,6 +42,7 @@ async def bootstrap(settings):
     await migrate('007')
     await migrate('008')
     await migrate('009')
+    await migrate('010')
 
 
 if __name__ == '__main__':

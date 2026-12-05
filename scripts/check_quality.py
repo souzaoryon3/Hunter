@@ -18,6 +18,8 @@ def main():
         "catalog_expansion",
         "data_mining",
         "nlp",
+        "agent",
+        "cloud",
         "scraping",
         "scripts",
         "ops",

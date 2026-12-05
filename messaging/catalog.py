@@ -1,4 +1,6 @@
 """Consultas explicitas para cada versao de esquema. Sem JWT ou HTTP."""
+from data_mining.repository import DEMO_SOURCE, demo_history_enabled
+
 CATALOGO = """
     SELECT nome, preco, link, 'KaBuM!'::text AS loja,
         NULL::numeric AS preco_cartao, NULL::text AS pagamento, NULL::boolean AS frete_gratis,
@@ -84,11 +86,21 @@ CATALOGO_MULTISTORE = """
     WHERE NOT EXISTS (SELECT 1 FROM hunter_catalog_products p WHERE p.loja=l.loja AND p.link=l.link)
 """
 
+LATEST_FROM = "SELECT DISTINCT ON (produto_id) * FROM hunter_price_observations\n"
+LATEST_FROM_REAL = ("SELECT DISTINCT ON (produto_id) * FROM hunter_price_observations\n"
+                    f"        WHERE fonte_coleta <> '{DEMO_SOURCE}'\n")
+
+
+def without_demo(sql):
+    """Historico simulado so define o preco atual com HUNTER_DEMO_HISTORY=1."""
+    return sql if demo_history_enabled() else sql.replace(LATEST_FROM, LATEST_FROM_REAL)
+
+
 async def catalog_sql(conn):
     if await conn.fetchval("SELECT to_regclass('hunter_price_observations') IS NOT NULL"):
         if await conn.fetchval("SELECT to_regclass('hunter_catalog_shops') IS NOT NULL"):
-            return CATALOGO_MULTISTORE
-        return CATALOGO_OBSERVADO
+            return without_demo(CATALOGO_MULTISTORE)
+        return without_demo(CATALOGO_OBSERVADO)
     return CATALOGO
 
 async def shops(conn):

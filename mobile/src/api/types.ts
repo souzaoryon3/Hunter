@@ -44,3 +44,6 @@ export type Notification = {
 export type NotificationResult = {
   notificacoes: Notification[]; total: number; nao_lidas: number; pagina: number; limite: number;
 };
+export type AgentTurn = { papel: 'usuario' | 'assistente'; texto: string };
+export type AgentAnswer = { resposta: string; ferramentas: string[]; modelo: string; aviso: string };
+export type AgentSuggestions = { sugestoes: { categoria: string; perguntas: string[] }[] };

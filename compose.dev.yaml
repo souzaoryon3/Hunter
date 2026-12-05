@@ -12,6 +12,16 @@ x-runtime: &runtime
     HUNTER_COLLECTION_ENABLED: '0'
     HUNTER_QUEUE_PREFIX: hunter_dev
     HUNTER_SCAN_SECONDS: '2'
+    # Opcional (.env.azure.local): vazio mantem a telemetria desligada.
+    APPLICATIONINSIGHTS_CONNECTION_STRING: ${AZURE_APPINSIGHTS_CONNECTION_STRING:-}
+    # Opcional (.env.agent.local): vazio deixa o assistente desligado (503).
+    DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-v4-pro}
+    DEEPSEEK_THINKING: ${DEEPSEEK_THINKING:-0}
+    DEEPSEEK_TIMEOUT: ${DEEPSEEK_TIMEOUT:-60}
+    HUNTER_AGENT_MAX_PER_HOUR: ${HUNTER_AGENT_MAX_PER_HOUR:-30}
+    # Opcional: 1 inclui o historico simulado (fonte simulacao-apresentacao) na analise. Padrao 0.
+    HUNTER_DEMO_HISTORY: ${HUNTER_DEMO_HISTORY:-0}
   depends_on:
     bootstrap:
       condition: service_completed_successfully
@@ -74,6 +84,15 @@ services:
     <<: *runtime
     command: [python, -B, -m, nlp.streaming]
     restart: unless-stopped
+  azure-export:
+    # Ativado por scripts/dev.py somente quando .env.azure.local existe.
+    <<: *runtime
+    profiles: [azure]
+    command: [python, -B, -m, cloud.export_worker]
+    restart: on-failure
+    environment:
+      <<: *environment
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-}
   frontend:
     build:
       context: .

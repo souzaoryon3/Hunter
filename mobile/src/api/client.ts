@@ -1,4 +1,4 @@
-import type { User, SearchFilters, SearchResult, HistoryResult, PriceAlert, NotificationResult } from './types';
+import type { User, SearchFilters, SearchResult, HistoryResult, PriceAlert, NotificationResult, AgentAnswer, AgentSuggestions, AgentTurn } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status = 0) { super(message); this.name = 'ApiError'; }
@@ -27,7 +27,10 @@ function detailMessage(data: unknown): string | undefined {
   if (Array.isArray(detail)) return detail.map((item: { msg?: string }) => item?.msg).filter(Boolean).join('\n');
 }
 
-type RequestOptions = { method?: string; body?: object | URLSearchParams; authenticated?: boolean; signal?: AbortSignal };
+type RequestOptions = { method?: string; body?: object | URLSearchParams; authenticated?: boolean; signal?: AbortSignal; timeout?: number };
+
+export const AGENT_TIMEOUT = 130_000;
+export const AGENT_HISTORY_TURNS = 10;
 
 export function createApi(baseUrl: string, token: string | null, onExpired: () => void, transport: typeof fetch = fetch) {
   async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -38,7 +41,7 @@ export function createApi(baseUrl: string, token: string | null, onExpired: () =
     const abort = () => controller.abort();
     if (options.signal?.aborted) abort();
     options.signal?.addEventListener('abort', abort);
-    const timer = setTimeout(abort, 15_000);
+    const timer = setTimeout(abort, options.timeout ?? 15_000);
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (options.authenticated && token) headers.Authorization = `Bearer ${token}`;
     let body: string | undefined;
@@ -94,6 +97,12 @@ export function createApi(baseUrl: string, token: string | null, onExpired: () =
     deleteAlert: (id: number) => request<{ message: string }>(`/alerta/${id}`, { method: 'DELETE', authenticated: true }),
     notifications: (page = 1) => request<NotificationResult>(`/notificacoes?pagina=${page}&limite=20`, { authenticated: true }),
     readNotification: (id: number) => request<{ message: string }>(`/notificacoes/${id}/lida`, { method: 'PUT', authenticated: true }),
+    agentSuggestions: () => request<AgentSuggestions>('/agente/sugestoes', { authenticated: true }),
+    // Historico limitado ao que a API aceita (10 turnos, 4000 caracteres cada).
+    askAgent: (pergunta: string, historico: AgentTurn[], signal?: AbortSignal) => request<AgentAnswer>('/agente/perguntar', {
+      method: 'POST', authenticated: true, signal, timeout: AGENT_TIMEOUT,
+      body: { pergunta: pergunta.trim(), historico: historico.slice(-AGENT_HISTORY_TURNS).map(turn => ({ papel: turn.papel, texto: turn.texto.slice(0, 4000) })) },
+    }),
   };
 }
 export type HunterApi = ReturnType<typeof createApi>;

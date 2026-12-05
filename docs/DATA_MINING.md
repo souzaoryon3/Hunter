@@ -23,7 +23,7 @@ Endpoints publicos (dados de catalogo, sem informacoes pessoais):
 | `/analytics/agrupamentos` | origem, dias, k=2..5 (3) | grupos ou mensagem explicita de dados insuficientes |
 
 Migração 003 ausente: 503. Produto inexistente na origem escolhida: 404.
-Parametros invalidos: 422. Mais de 20.000 observacoes na consulta: 413; reduza o
+Parametros invalidos: 422. Mais de 60.000 observacoes na consulta: 413; reduza o
 periodo ou selecione um produto. Nao ha amostragem/truncamento silencioso.
 
 ## Dados e estatistica (Pandas)

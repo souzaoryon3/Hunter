@@ -1,4 +1,4 @@
-﻿"""Coleta ate 50 perifericos por loja e salva relatorio local."""
+"""Coleta ate 200 perifericos por loja e salva relatorio local."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -14,14 +14,16 @@ from scraping.public_sources import STORES
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--store', action='append', choices=tuple(STORES))
-    parser.add_argument('--target', type=int, choices=range(1, 51), default=50)
+    parser.add_argument('--target', type=int, choices=range(1, 201), default=50)
     parser.add_argument('--max-pages', type=int, choices=range(1, 11), default=5)
     parser.add_argument('--transport', choices=('auto', 'http', 'browser'), default='auto')
     args = parser.parse_args()
     folder = Path(tempfile.gettempdir()) / 'HunterRuntime'
     folder.mkdir(exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    path = folder / ('peripherals-' + stamp + '.json')
+    # Loja no nome: processos paralelos por loja nao sobrescrevem o mesmo relatorio.
+    label = '-'.join(''.join(c for c in s if c.isalnum()) for s in (args.store or ['todas']))
+    path = folder / ('peripherals-' + label + '-' + stamp + '.json')
     results = []
     for store in args.store or STORES:
         print('Coletando: ' + store, flush=True)
